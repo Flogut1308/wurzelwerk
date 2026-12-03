@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+//
+// AP-1.30 Sammel-PR (docs/80 §33 U-130-13-sammel (k), (i), U-130-13-sammel-2 (k)): Randfälle des Reiters „Leben".
+// Eigene Datei mit einem steuerbaren Hook-Mock (Fehlerzustand je Hook).
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import '../../src/renderer/i18n/einrichten'
+import type { AppFehler } from '../../src/shared/fehler/app-fehler'
+import type { PersonDetailEreignis } from '../../src/shared/schemata/person-detail'
+
+;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const zustand: Record<string, { error?: AppFehler | null }> = {}
+
+vi.mock('../../src/renderer/brücke/befehl-hooks', async (importOriginal) => {
+  const original: Readonly<Record<string, unknown>> = await importOriginal()
+  return Object.fromEntries(
+    Object.keys(original).map((name) => [
+      name,
+      () => ({
+        mutate: () => undefined,
+        mutateAsync: () => Promise.reject(new Error('nicht erwartet')),
+        isPending: false,
+        isSuccess: false,
+        error: zustand[name]?.error ?? null,
+        variables: undefined,
+      }),
+    ]),
+  )
+})
+
+vi.mock('../../src/renderer/brücke/abfrage-hooks', () => ({
+  useSuche: () => ({ data: undefined, isPending: false }),
+  useOrtSuche: () => ({ data: undefined, isPending: false }),
+}))
+
+import { ReiterLeben } from '../../src/renderer/ansichten/profil/reiter-leben'
+import type { LebenEingabe } from '../../src/renderer/ansichten/profil/reiter-leben-logik'
+
+function ereignis(id: string, ueberschreibung: Partial<PersonDetailEreignis> = {}): PersonDetailEreignis {
+  return {
+    ereignis_id: `e-${id}`,
+    beteiligung_id: `b-${id}`,
+    typ: 'taufe',
+    rolle: 'hauptperson',
+    datum_wert1: null,
+    datum_sort_von: null,
+    datum: null,
+    konfidenz: null,
+    ort_name: null,
+    beschreibung: null,
+    ...ueberschreibung,
+  }
+}
+
+function eingabe(rest: Partial<LebenEingabe>): LebenEingabe {
+  const leer = (['geburtsdatum', 'geburtsort', 'todesdatum', 'todesort'] as const).map((angabe) => ({
+    angabe,
+    herkunft: null,
+    aussage_id: null,
+    ereignis_id: null,
+    datum: null,
+    datum_originaltext: null,
+    ort_id: null,
+    ort_name: null,
+  }))
+  return { ereignisse: [], grunddaten: [], lebensdaten: leer, ...rest }
+}
+
+describe('ReiterLeben, Randfälle', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    for (const name of Object.keys(zustand)) delete zustand[name]
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => {
+      root.unmount()
+    })
+    container.remove()
+  })
+
+  function zeige(daten: LebenEingabe): void {
+    act(() => {
+      root.render(<ReiterLeben personId="person-1" daten={daten} idPraefix="person-bearbeiten" />)
+    })
+  }
+
+  const FEHLER: AppFehler = { code: 'NICHT_GEFUNDEN_ELTERNSCHAFT', textSchluessel: 'NICHT_GEFUNDEN_ELTERNSCHAFT', vorgangsId: 'v' }
+
+  it('13k: Fehler von „Beteiligung entfernen" wird als Hinweis gemeldet', () => {
+    zustand['useBeteiligungLoeschen'] = { error: FEHLER }
+    zeige(eingabe({ ereignisse: [ereignis('a')] }))
+    const meldung = container.querySelector('[role="alert"]')
+    expect(meldung).not.toBeNull()
+    expect(meldung?.textContent ?? '').not.toBe('')
+  })
+
+  it('13k: Fehler von „Ereignis löschen" wird als Hinweis gemeldet', () => {
+    zustand['useEreignisLoeschen'] = { error: FEHLER }
+    zeige(eingabe({ ereignisse: [ereignis('a')] }))
+    expect(container.querySelector('[role="alert"]')).not.toBeNull()
+  })
+
+  it('13k: ohne Fehler keine Meldung', () => {
+    zeige(eingabe({ ereignisse: [ereignis('a')] }))
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+  })
+})
