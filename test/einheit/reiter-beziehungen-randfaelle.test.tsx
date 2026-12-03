@@ -3,7 +3,7 @@
 // AP-1.30 Sammel-PR (docs/80 §33 U-130-12-sammel 12j, 12g, 12h, 12d, 12e, 12m): Randfälle des Reiters
 // „Beziehungen". Eigene Datei mit einem steuerbaren Hook-Mock (Zustand je Hook: Fehler, `variables`,
 // Erfolgs-Verhalten), damit Fehler- und Wartezustände prüfbar sind.
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../src/renderer/i18n/einrichten'
@@ -80,6 +80,20 @@ function beziehung(ueberschreibung: Partial<PersonDetailBeziehung> & Pick<Person
   }
 }
 
+function knopf(name: string): HTMLButtonElement {
+  const treffer = Array.from(document.querySelectorAll('button')).find((kandidat) => (kandidat.getAttribute('aria-label') ?? kandidat.textContent) === name)
+  if (treffer === undefined) throw new Error(`Knopf fehlt: ${name}`)
+  return treffer
+}
+
+function klicken(element: HTMLElement): void {
+  act(() => {
+    // Ein echter Mausklick fokussiert den Knopf; das Modal merkt sich ihn als Rückkehrziel.
+    element.focus()
+    element.click()
+  })
+}
+
 describe('ReiterBeziehungen — Randfälle (Sammel-PR)', () => {
   let container: HTMLDivElement
   let root: Root
@@ -113,5 +127,31 @@ describe('ReiterBeziehungen — Randfälle (Sammel-PR)', () => {
       kinder_ohne_partnerschaft: ['k'],
     })
     expect(container.textContent).toContain('(ohne Namen) ist als Kind erfasst, gehört aber zu keiner Partnerschaft.')
+  })
+
+  it('12g: nach dem Trennen einer Partnerschaft landet der Fokus auf „Partnerschaften", nicht auf „Eltern"', () => {
+    const start: BeziehungenEingabe = {
+      beziehungen: [beziehung({ person_id: 'q', anzeigename: 'Emma Wruck', richtung: 'partner', kante_id: 'pk-q' })],
+      geschwister: [],
+      partnerschaften: [{ id: 'pk-q', typ: 'ehe_zivil', partner_ids: ['q'], kind_ids: [] }],
+      kinder_ohne_partnerschaft: [],
+    }
+    const leer: BeziehungenEingabe = { beziehungen: [], geschwister: [], partnerschaften: [], kinder_ohne_partnerschaft: [] }
+    let setzeDaten: (d: BeziehungenEingabe) => void = () => undefined
+    function Huelle() {
+      const [daten, setDaten] = useState(start)
+      setzeDaten = setDaten
+      return <ReiterBeziehungen kopf={KOPF} daten={daten} idPraefix="person-bearbeiten" />
+    }
+    // Wie in der App: nach dem Löschen lädt die Abfrage neu, die Zeile samt Auslöser verschwindet.
+    zustand['usePartnerschaftLoeschen'] = { beiMutate: () => setzeDaten(leer) }
+    act(() => {
+      root.render(<Huelle />)
+    })
+    klicken(knopf('Trennen: Emma Wruck'))
+    klicken(knopf('Verbindung trennen'))
+    expect(aufrufe).toEqual([{ hook: 'usePartnerschaftLoeschen', ein: { id: 'pk-q' } }])
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.activeElement?.id).toBe('person-bearbeiten-feld-kinder')
   })
 })
