@@ -56,9 +56,13 @@ function spurStil(anfang: number, ende: number): { readonly left: string; readon
 export function ReiterLeben({ personId, daten, idPraefix }: ReiterLebenProps) {
   const { t } = useTranslation('profil')
   const { t: tDatum } = useTranslation('datum')
+  const { t: tFehler } = useTranslation('fehler')
   const ansicht = lebenAnsicht(daten)
   const beteiligungLoeschen = useBeteiligungLoeschen()
   const ereignisLoeschen = useEreignisLoeschen()
+  // Fehler der Lösch-Befehle werden gemeldet (Muster `reiter_beziehungen_fehler`, U-130-13-sammel (k)).
+  const loeschFehler = beteiligungLoeschen.error ?? ereignisLoeschen.error ?? null
+  const loeschFehlertext = loeschFehler === null ? null : t('reiter_leben_fehler', { titel: tFehler(`${loeschFehler.code}.titel`), was_tun: tFehler(`${loeschFehler.code}.was_tun`) })
   const titelId = useId()
   const grundId = useId()
   const angabenZiel = angabenZielStationId(ansicht.stationen)
@@ -184,6 +188,12 @@ export function ReiterLeben({ personId, daten, idPraefix }: ReiterLebenProps) {
         {ansicht.achseFehlt ? (
           <p className="wz-reiter-leben__achse-hinweis">{t('reiter_leben_achse_fehlt')}</p>
         ) : null}
+
+        {loeschFehlertext === null ? null : (
+          <p className="wz-reiter-leben__fehler" role="alert">
+            {loeschFehlertext}
+          </p>
+        )}
 
         {ansicht.stationen.length === 0 ? (
           <Text rolle="hilfe" als="p">

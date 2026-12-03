@@ -224,6 +224,7 @@
   "reiter_beziehungen_hinzufuegen": "+ Beziehung",
   "reiter_beziehungen_hinzufuegen_spaeter": "kommt mit „Person anlegen“",
   "reiter_beziehungen_fehler": "{{titel}} – {{was_tun}}",
+  "reiter_leben_fehler": "{{titel}} – {{was_tun}}",
   "reiter_leben_titel": "Lebensstationen",
   "reiter_leben_kopf_anzahl": "{{anzahl}} · nach Jahr",
   "reiter_leben_leer": "Noch keine Lebensstationen erfasst.",
