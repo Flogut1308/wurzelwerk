@@ -400,3 +400,77 @@ describe('tabImContainerHalten — verschachtelter tabIndex=-1-Container (Review
     expect(document.activeElement).toBe(element(container, 'aussen-letztes'))
   })
 })
+
+// AP-1.30 PR 14f (hueter-Auflage #229, V-130-14-dialog): `anfangsfokusAufFuss` legt den Fokus beim Öffnen auf das
+// erste fokussierbare Element der Fußaktionen („Abbrechen"). Hat der Fuß keines (oder gibt es keinen Fuß), gilt der
+// bisherige Weg: erstes Bedienelement des Inhalts, sonst der Dialog selbst — definiert, kein Absturz.
+describe('Modal — anfangsfokusAufFuss (AP-1.30 PR 14f)', () => {
+  let container: HTMLDivElement
+  let root: Root
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+  })
+
+  afterEach(() => {
+    act(() => root.unmount())
+    container.remove()
+  })
+
+  function Probe({ fuss, mitInhaltsfeld, aufFuss }: { readonly fuss: 'knoepfe' | 'text' | 'keiner'; readonly mitInhaltsfeld: boolean; readonly aufFuss: boolean }) {
+    return (
+      <Modal
+        titel="Person löschen?"
+        offen
+        beiSchliessen={() => undefined}
+        anfangsfokusAufFuss={aufFuss}
+        {...(fuss === 'keiner'
+          ? {}
+          : {
+              fussaktionen:
+                fuss === 'knoepfe' ? (
+                  <>
+                    <button type="button" data-testid="abbrechen">
+                      Abbrechen
+                    </button>
+                    <button type="button" data-testid="bestaetigen">
+                      Löschen
+                    </button>
+                  </>
+                ) : (
+                  <span data-testid="fuss-text">Nur Text</span>
+                ),
+            })}
+      >
+        {mitInhaltsfeld ? <input data-testid="feld" aria-label="Feld" /> : <p>Nur Text</p>}
+      </Modal>
+    )
+  }
+
+  it('Fokus auf dem ersten Fußelement („Abbrechen"), auch wenn der Inhalt ein Bedienelement hat', () => {
+    act(() => root.render(<Probe fuss="knoepfe" mitInhaltsfeld aufFuss />))
+    expect(document.activeElement).toBe(element(container, 'abbrechen'))
+  })
+
+  it('ohne die Eigenschaft bleibt der Fokus im Inhalt (Gegenprobe)', () => {
+    act(() => root.render(<Probe fuss="knoepfe" mitInhaltsfeld aufFuss={false} />))
+    expect(document.activeElement).toBe(element(container, 'feld'))
+  })
+
+  it('Fuß ohne fokussierbares Element: zurück auf das Inhaltsfeld', () => {
+    act(() => root.render(<Probe fuss="text" mitInhaltsfeld aufFuss />))
+    expect(document.activeElement).toBe(element(container, 'feld'))
+  })
+
+  it('Fuß ohne fokussierbares Element und Inhalt ohne Bedienelement: der Dialog selbst', () => {
+    act(() => root.render(<Probe fuss="text" mitInhaltsfeld={false} aufFuss />))
+    expect(document.activeElement).toBe(modal(container))
+  })
+
+  it('ganz ohne Fuß: kein Absturz, Fokus im Inhalt', () => {
+    act(() => root.render(<Probe fuss="keiner" mitInhaltsfeld aufFuss />))
+    expect(document.activeElement).toBe(element(container, 'feld'))
+  })
+})
