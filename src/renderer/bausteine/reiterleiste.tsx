@@ -104,8 +104,11 @@ export function Reiterleiste({ idPraefix, beschriftung, reiter, aktiv, aufWechse
     if (knoten === null || !anpassend || typeof ResizeObserver !== 'function') return
     const beobachter = new ResizeObserver(ueberlaufPruefen)
     beobachter.observe(knoten)
+    // Auch die Chips: Dichte, Thema und Schrift ändern ihre Breite, ohne dass die Leiste neu rendert
+    // oder ihre eigene Breite sich ändert (sonst bliebe „›" nach einem Dichtewechsel veraltet).
+    for (const chip of knoepfe.current.values()) beobachter.observe(chip)
     return () => beobachter.disconnect()
-  }, [anpassend, ueberlaufPruefen])
+  }, [anpassend, ueberlaufPruefen, reiter.length])
 
   // Der aktive Reiter bleibt sichtbar (Pfeile, Ziffern 1…8, Sprung aus „Zustand").
   useEffect(() => {
