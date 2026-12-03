@@ -155,10 +155,11 @@ async function ansichtsEmulationBeenden(app: Awaited<ReturnType<typeof electron.
 
 type Editor = ReturnType<Fenster['getByRole']>
 
-/** Maskiert nur, was im sichtbaren Inhaltsbereich des Editors liegt (docs/80 §33 V-130-15-bildsatz): Playwright legt
+/** Maskiert nur, was im sichtbaren Inhaltsbereich des Editors liegt (docs/80 §33 V-130-15-bildanker): Playwright legt
  * die Maske auf die Bounding-Box, auch wenn der Inhaltsbereich das Element abschneidet — im schmalen Fenster hätte
  * eine Maske sonst sichtbar über der Leiste „offene Punkte" gelegen. Ragt ein Element nur teilweise hinein, scheitert
- * die Aufnahme laut (halb sichtbarer Text wäre nichtdeterministisch). */
+ * die Aufnahme laut (halb sichtbarer Text wäre nichtdeterministisch). Geprüft wird nur der senkrechte Bereich — scrollt die rechte
+ * Spalte künftig eigenständig, muss das Motiv nachgezogen werden. */
 function maskenImKoerper(editor: Editor, selektoren: readonly string[]): () => Promise<readonly ReturnType<Editor['locator']>[]> {
   return async () => {
     const koerper = await editor.locator('.wz-person-bearbeiten__koerper').boundingBox()
