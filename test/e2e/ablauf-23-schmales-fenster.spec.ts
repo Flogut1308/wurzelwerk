@@ -261,4 +261,30 @@ test.describe('Ablauf 23 — Person bearbeiten: schmales Fenster, Overlay „Zus
     const chips = await editor().getByRole('tab').evaluateAll((knoten) => knoten.map((k) => k.getBoundingClientRect()).map((r) => ({ links: r.left, rechts: r.right })))
     for (const chip of chips) expect(chip.links < knopfBox.x && chip.rechts > knopfBox.x).toBe(false)
   })
+
+  test('„›" bleibt nach einem Reiterwechsel sichtbar, solange rechts etwas fehlt', async () => {
+    await fensterbreite(fenster, 1000, 600)
+    await editor().getByRole('tab').first().click()
+    await reiterListe().evaluate((knoten) => {
+      knoten.scrollLeft = 0
+    })
+    await expect(weiterKnopf()).toBeVisible()
+    await editor().getByRole('tab', { name: /^Namen/ }).click()
+    await expect(editor().getByRole('tab', { name: /^Namen/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(weiterKnopf()).toBeVisible()
+  })
+
+  test('„›" folgt einem Dichtewechsel (Chips ändern die Breite, ohne dass die Leiste neu rendert)', async () => {
+    await fensterbreite(fenster, 1000, 700)
+    await editor().getByRole('tab').first().click()
+    await reiterListe().evaluate((knoten) => {
+      knoten.scrollLeft = 0
+    })
+    await expect(weiterKnopf()).toBeVisible()
+    // Wie die Bildvergleichs-Aufnahme (`kombinationImDomSetzen`): nur ein Attribut auf <html>, React rendert nicht neu.
+    await fenster.evaluate(() => document.documentElement.setAttribute('data-dichte', 'kompakt'))
+    await expect(weiterKnopf()).toBeHidden()
+    await fenster.evaluate(() => document.documentElement.removeAttribute('data-dichte'))
+    await expect(weiterKnopf()).toBeVisible()
+  })
 })
