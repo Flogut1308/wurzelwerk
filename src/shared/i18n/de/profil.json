@@ -240,6 +240,7 @@
   "reiter_leben_ungefaehr": "ungefähr",
   "reiter_leben_zeitraum_nicht_darstellbar": "Zeitraum erfasst, noch nicht darstellbar",
   "reiter_leben_station_aria": "{{art}}, {{zeitraum}}",
+  "reiter_leben_station_aria_zusatz": "{{name}} ({{zusatz}})",
   "reiter_leben_beteiligung_entfernen_aria": "Beteiligung entfernen: {{station}}",
   "reiter_leben_ereignis_loeschen_aria": "Ereignis löschen: {{station}}",
   "reiter_leben_angabe_hinzufuegen": "+ Angabe mit Zeitraum",

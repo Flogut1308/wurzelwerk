@@ -10,7 +10,7 @@ import { useBeteiligungLoeschen, useEreignisLoeschen } from '../../brücke/befeh
 import { editorFeldId } from './editor-feld-id'
 import { EreignisNeuFormular } from './profil-bearbeiten-ereignisse'
 import { beteiligungRolleSchluessel, ereignisTypSchluessel, praedikatSchluessel } from './profil-schluessel'
-import { angabenZielStationId, lebenAnsicht, type LebenEingabe, type LebenStation, type StationZeitraum } from './reiter-leben-logik'
+import { angabenZielStationId, ariaTextKuerzen, eindeutigeStationsNamen, lebenAnsicht, type LebenEingabe, type LebenStation, type StationZeitraum } from './reiter-leben-logik'
 import './reiter-leben.css'
 
 export interface ReiterLebenProps {
@@ -72,7 +72,7 @@ export function ReiterLeben({ personId, daten, idPraefix }: ReiterLebenProps) {
     document.getElementById(abschnittId)?.focus()
   }
 
-  function station(eintrag: LebenStation) {
+  function texte(eintrag: LebenStation) {
     const ereignis = eintrag.ereignis
     const angabe = eintrag.angabe
     const art =
@@ -92,8 +92,26 @@ export function ReiterLeben({ personId, daten, idPraefix }: ReiterLebenProps) {
           : (angabe.aussage.wert ?? angabe.aussage.wert_text ?? t('wert_unbekannt'))
     const ort = ereignis?.ort_name ?? null
     const zeitText = zeitraumText(eintrag.zeitraum, t, tDatum)
+    return { art, titel, ort, zeitText }
+  }
+
+  // Zugängliche Namen: Originaltext gekürzt, gleichlautende Stationen unterscheidbar (U-130-13-sammel (i), -2 (k)).
+  const stationsTexte = ansicht.stationen.map(texte)
+  const stationsNamen = eindeutigeStationsNamen(
+    stationsTexte.map(({ art, titel, ort, zeitText }, index) => ({
+      basis: ansicht.stationen[index]?.zeitraum.art === 'ohne' ? art : t('reiter_leben_station_aria', { art, zeitraum: ariaTextKuerzen(zeitText) }),
+      titel,
+      ort,
+    })),
+    (name, zusatz) => t('reiter_leben_station_aria_zusatz', { name, zusatz }),
+  )
+
+  function station(eintrag: LebenStation, index: number) {
+    const ereignis = eintrag.ereignis
+    const angabe = eintrag.angabe
+    const { art, titel, ort, zeitText } = stationsTexte[index] ?? texte(eintrag)
     const stufe = konfidenzStufe(eintrag.konfidenz)
-    const stationName = eintrag.zeitraum.art === 'ohne' ? art : t('reiter_leben_station_aria', { art, zeitraum: zeitText })
+    const stationName = stationsNamen[index] ?? art
     const hinweise: string[] = []
     if (eintrag.lage === 'vor_geburt') hinweise.push(t('reiter_leben_vor_geburt'))
     if (eintrag.lage === 'nach_tod') hinweise.push(t('reiter_leben_nach_tod'))
