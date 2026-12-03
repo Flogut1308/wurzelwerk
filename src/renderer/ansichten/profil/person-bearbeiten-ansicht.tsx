@@ -28,6 +28,7 @@ import { ReiterBeziehungen } from './reiter-beziehungen'
 import { ReiterLeben } from './reiter-leben'
 import { ReiterNamen } from './reiter-namen'
 import { ReiterPerson } from './reiter-person'
+import { ReiterVerwaltung } from './reiter-verwaltung'
 import { UnlesbarNachfrage } from './unlesbar-nachfrage'
 import { UnlesbareEingabenKontext, useUnlesbareEingaben, type UnlesbareEingabe } from './unlesbare-eingaben'
 import { ProfilFehler, ProfilLaedt } from './profil-zustaende'
@@ -40,6 +41,11 @@ export interface PersonBearbeitenAnsichtProps {
   readonly aufFertig: () => void
   /** Schließen im Personenkopf: die ganze Personen-Überlagerung schließen (zurück zur Liste). */
   readonly aufSchliessen: () => void
+  /**
+   * Die Person wurde im Reiter „Verwaltung" gelöscht (AP-1.30 PR 14f, V-130-14-nach-loeschen): Editor und
+   * Profil-Überlagerung schließen, der Fokus geht auf die Liste. Ohne Angabe wie `aufSchliessen`.
+   */
+  readonly aufGeloescht?: () => void
 }
 
 /** Präfix der Element-IDs von Reitern und Inhaltsbereich (`Reiterleiste`). */
@@ -86,7 +92,7 @@ function reiterAusDomId(domId: string): ReiterId | undefined {
  *
  * **Vorläufige Anordnung (CLAUDE.md §14):** die bisherigen Bearbeiten-Abschnitte stehen in ihrem
  * Reiter — Namen → „Namen" (seit PR 11c-1 Karten + Modal, `reiter-namen.tsx`), Geschlecht/Platzhalter → „Person", Ereignisse → „Leben", Notiz →
- * „Notizen". Seit PR 9b trägt „Person" zusätzlich Lebensstatus, Geburt und Tod (`ReiterPerson`). Seit PR 12c trägt „Beziehungen“ Eltern, Partnerschaften und Geschwister (`ReiterBeziehungen`), seit PR 13c „Leben“ die Lebensstationen (`ReiterLeben`). Belege & Medien, Gesundheit und Verwaltung zeigen bis zu ihren
+ * „Notizen". Seit PR 9b trägt „Person" zusätzlich Lebensstatus, Geburt und Tod (`ReiterPerson`). Seit PR 12c trägt „Beziehungen“ Eltern, Partnerschaften und Geschwister (`ReiterBeziehungen`), seit PR 13c „Leben“ die Lebensstationen (`ReiterLeben`). Seit PR 14f trägt „Verwaltung“ Kennung, Herkunft, Verlauf und Löschen (`ReiterVerwaltung`). Belege & Medien und Gesundheit zeigen bis zu ihren
  * Inhalts-PRs einen Leerzustand mit Verweis auf das Profil, das diese Angaben weiter zeigt.
  *
  * **Fokus:** beim Öffnen auf den aktiven Reiter (Pfeiltasten wechseln sofort); die Rückgabe an die
@@ -94,7 +100,7 @@ function reiterAusDomId(domId: string): ReiterId | undefined {
  * Überlagerung). Escape und Tab-Fang wie in der Lesesicht; eine offene Schublade im Inhalt fängt
  * ihr Escape selbst ab (`Seitenschublade`).
  */
-export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen }: PersonBearbeitenAnsichtProps) {
+export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen, aufGeloescht = aufSchliessen }: PersonBearbeitenAnsichtProps) {
   const { t } = useTranslation('profil')
   const { t: tAllgemein } = useTranslation('allgemein')
   const abfrage = usePersonDetail({ personId })
@@ -295,6 +301,7 @@ export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen }: 
                       daten={abfrage.data}
                       aufSprung={zuOffenemPunkt}
                       aufReiterWechsel={(reiter) => verlassenMitNachfrage({ art: 'reiter', reiter })}
+                      aufGeloescht={aufGeloescht}
                     />
                   </div>
                 </div>
@@ -415,9 +422,11 @@ interface ReiterInhaltProps {
   readonly aufSprung: (reiter: ReiterId, feld: EditorFeld) => void
   /** Reiterwechsel aus einem Reiter heraus (PR 9c: Verweis in den Reiter „Namen"), wie die Reiterleiste. */
   readonly aufReiterWechsel: (reiter: ReiterId) => void
+  /** Die Person ist im Reiter „Verwaltung" gelöscht worden (PR 14f). */
+  readonly aufGeloescht: () => void
 }
 
-function ReiterInhalt({ reiter, personId, daten, aufSprung, aufReiterWechsel }: ReiterInhaltProps) {
+function ReiterInhalt({ reiter, personId, daten, aufSprung, aufReiterWechsel, aufGeloescht }: ReiterInhaltProps) {
   switch (reiter) {
     case 'person':
       return <ReiterPerson personId={personId} daten={daten} idPraefix={ID_PRAEFIX} aufSprung={aufSprung} aufReiterWechsel={aufReiterWechsel} />
@@ -433,17 +442,17 @@ function ReiterInhalt({ reiter, personId, daten, aufSprung, aufReiterWechsel }: 
     case 'beziehungen':
       // AP-1.30 PR 12c: Eltern, Partnerschaften mit Kindern, Geschwister (docs/80 §33 V-130-12-*).
       return <ReiterBeziehungen kopf={daten.kopf} daten={daten} idPraefix={ID_PRAEFIX} />
+    case 'verwaltung':
+      // AP-1.30 PR 14f: Kennung, Herkunft, Verlauf, Zusammenführen (gesperrt), Person löschen (docs/80 §33 V-130-14-*).
+      return <ReiterVerwaltung personId={personId} daten={daten} aufGeloescht={aufGeloescht} />
     case 'belege_medien':
     case 'gesundheit':
-    case 'verwaltung':
       return <ReiterSpaeter reiter={reiter} />
   }
 }
 
 /** Leerzustand eines Reiters, dessen Inhalt ein späterer PR bringt (Muster „leer" der
- * Zustandsbibliothek). Keine Funktion geht verloren: die Lesesicht zeigt diese Angaben weiter — außer
- * „Verwaltung“, deren Inhalte (Herkunft, Verlauf, Löschen) es noch nirgends gibt; dort ein eigener Text
- * (hueter #160, 8). */
+ * Zustandsbibliothek). Keine Funktion geht verloren: die Lesesicht zeigt diese Angaben weiter. */
 function ReiterSpaeter({ reiter }: { readonly reiter: ReiterId }) {
   const { t } = useTranslation('profil')
   // AP-1.30 PR 14b: Belege & Medien und Gesundheit benennen, was ihr Zähler zählt (V-130-14-medien-zaehler,
@@ -454,5 +463,5 @@ function ReiterSpaeter({ reiter }: { readonly reiter: ReiterId }) {
   if (reiter === 'gesundheit') {
     return <LeerzustandBlock symbol="tray" titel={t('reiter_gesundheit_leer_titel')} text={t('reiter_gesundheit_leer_text')} />
   }
-  return <LeerzustandBlock symbol="tray" titel={t('reiter_spaeter_titel', { reiter: t(reiterSchluessel(reiter)) })} text={t(reiter === 'verwaltung' ? 'reiter_spaeter_text_verwaltung' : 'reiter_spaeter_text')} />
+  return <LeerzustandBlock symbol="tray" titel={t('reiter_spaeter_titel', { reiter: t(reiterSchluessel(reiter)) })} text={t('reiter_spaeter_text')} />
 }

@@ -24,6 +24,12 @@ export interface ModalProps {
    * Ohne Angabe oder bei `null` bleibt der Fokus dort, wo der Browser ihn hinlegt (`body`).
    */
   readonly fokusNachSchliessen?: () => HTMLElement | null
+  /**
+   * Beim Öffnen den Fokus auf die erste Fußaktion statt auf das erste Bedienelement des Inhalts legen
+   * (AP-1.30 PR 14f, V-130-14-dialog): bei einer Bestätigung mit Wirkung steht „Abbrechen" links der
+   * bestätigenden Aktion, ein Enter-Druck beim Aufklappen darf nichts auslösen. Ohne Angabe wie bisher.
+   */
+  readonly anfangsfokusAufFuss?: boolean
   readonly children: ReactNode
 }
 
@@ -51,23 +57,29 @@ export interface ModalProps {
  * keine Eingaben verwerfen. Er verschiebt auch den Fokus nicht (mousedown unterdrückt), damit Tab
  * danach im Dialog bleibt.
  */
-export function Modal({ titel, offen, beiSchliessen, fussaktionen, breite = 'mittel', fokusNachSchliessen, children }: ModalProps) {
+export function Modal({ titel, offen, beiSchliessen, fussaktionen, breite = 'mittel', fokusNachSchliessen, anfangsfokusAufFuss = false, children }: ModalProps) {
   const { t } = useTranslation('allgemein')
   const titelId = useId()
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const inhaltRef = useRef<HTMLDivElement | null>(null)
+  const fussRef = useRef<HTMLDivElement | null>(null)
   // Über einen Ref: der Fokus-Effekt hängt nur an `offen`, sieht beim Schließen aber das aktuelle
   // Ersatzziel (Muster `verlassenRef` in `person-bearbeiten-ansicht.tsx`).
   const fokusNachSchliessenRef = useRef(fokusNachSchliessen)
+  // Ebenso für den Anfangsfokus: er gilt nur beim Öffnen, ein späterer Wechsel verschiebt den Fokus nicht.
+  const anfangsfokusAufFussRef = useRef(anfangsfokusAufFuss)
   useEffect(() => {
     fokusNachSchliessenRef.current = fokusNachSchliessen
+    anfangsfokusAufFussRef.current = anfangsfokusAufFuss
   })
 
   useEffect(() => {
     if (!offen) return
     const vorher = document.activeElement
     const inhalt = inhaltRef.current
-    const ziel = (inhalt === null ? null : erstesFokussierbares(inhalt)) ?? dialogRef.current
+    const fuss = fussRef.current
+    const ziel =
+      (anfangsfokusAufFussRef.current && fuss !== null ? erstesFokussierbares(fuss) : null) ?? (inhalt === null ? null : erstesFokussierbares(inhalt)) ?? dialogRef.current
     // `preventScroll`: das Modal liegt fest im Fenster; in der Zustandsbibliothek (eingebettete
     // Probe) soll das Fokussieren die lange Seite nicht mitscrollen.
     ziel?.focus({ preventScroll: true })
@@ -121,7 +133,7 @@ export function Modal({ titel, offen, beiSchliessen, fussaktionen, breite = 'mit
         <div ref={inhaltRef} className="wz-modal__inhalt">
           {children}
         </div>
-        {fussaktionen === undefined ? null : <div className="wz-modal__fuss">{fussaktionen}</div>}
+        {fussaktionen === undefined ? null : <div ref={fussRef} className="wz-modal__fuss">{fussaktionen}</div>}
       </div>
     </div>
   )

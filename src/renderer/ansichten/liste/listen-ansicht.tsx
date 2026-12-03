@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjektInfo } from '../../../shared/ipc/vertrag'
 import type { PersonListeFilter, PersonListeZeile } from '../../../shared/schemata/person-liste'
@@ -82,6 +82,16 @@ export function ListenAnsicht({ projekt, aufProjektGeschlossen }: ListenAnsichtP
   // beim Schließen (`70_UX_Konzept.md` §2) stellt `ProfilAnsicht` selbst über ihren eigenen
   // Fokusfang wieder her (s. Kommentar dort) — hier reicht ein einfacher Auswahlzustand.
   const [geoeffnetePersonId, setGeoeffnetePersonId] = useState<string | null>(null)
+  // AP-1.30 PR 14f (V-130-14-nach-loeschen): nach „Person löschen" gibt es die Zeile der Ausgangsstelle nicht mehr —
+  // der Fokus geht auf den Tabellenbereich. Ein Ref statt eines Zustands: nichts muss neu zeichnen; der Effekt läuft
+  // nach dem Schließen der Überlagerung (deren Fokusrückgabe an die alte Zeile läuft im selben Commit zuerst).
+  const fokusAufListe = useRef(false)
+  const tabellenBereichRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (geoeffnetePersonId !== null || !fokusAufListe.current) return
+    fokusAufListe.current = false
+    tabellenBereichRef.current?.focus()
+  }, [geoeffnetePersonId])
   // AP-1.4b (S-10…S-13): der Import-Assistent als überlagerte Vollseite, Einstieg über den Knopf
   // im Kopf. `false` = geschlossen. Design-Review: §S-10 nennt die Einstiegs-Affordanz nicht.
   const [importOffen, setImportOffen] = useState(false)
@@ -181,7 +191,7 @@ export function ListenAnsicht({ projekt, aufProjektGeschlossen }: ListenAnsichtP
         ))}
       </div>
 
-      <div className="wz-listen-ansicht__tabelle-bereich">
+      <div ref={tabellenBereichRef} tabIndex={-1} className="wz-listen-ansicht__tabelle-bereich">
         <Datentabelle
           zeilen={zeilen}
           gesamt={gesamt}
@@ -210,7 +220,16 @@ export function ListenAnsicht({ projekt, aufProjektGeschlossen }: ListenAnsichtP
         </Schaltflaeche>
       </footer>
 
-      {geoeffnetePersonId === null ? null : <ProfilAnsicht personId={geoeffnetePersonId} aufSchliessen={() => setGeoeffnetePersonId(null)} />}
+      {geoeffnetePersonId === null ? null : (
+        <ProfilAnsicht
+          personId={geoeffnetePersonId}
+          aufSchliessen={() => setGeoeffnetePersonId(null)}
+          aufGeloescht={() => {
+            fokusAufListe.current = true
+            setGeoeffnetePersonId(null)
+          }}
+        />
+      )}
 
       {importOffen ? <ImportAssistent aufSchliessen={() => setImportOffen(false)} /> : null}
 

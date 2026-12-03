@@ -142,7 +142,8 @@ test.describe('Ablauf 08 — Person bearbeiten: Reiter', () => {
     await notiz.pressSequentially(' neu')
     await editor.getByRole('tab', { name: /^Verwaltung/ }).click()
     await expect.poll(async () => (await personDetail(personId)).notiz, { timeout: AUTOSAVE_DEBOUNCE_MS / 2, intervals: [25] }).toBe('Start neu')
-    await expect(editor.getByRole('tabpanel')).toContainText('kommt in einem späteren Schritt')
+    // AP-1.30 PR 14f: „Verwaltung" trägt Inhalt statt des Leerzustands (Kennung, Herkunft, Verlauf, Löschen).
+    await expect(editor.getByRole('tabpanel').getByRole('button', { name: 'Person löschen', exact: true })).toBeVisible()
 
     // „Fertig" → Lesesicht, Fokus auf „Bearbeiten"; erneut „Bearbeiten" → wieder „Person".
     await editor.getByRole('button', { name: 'Fertig', exact: true }).click()

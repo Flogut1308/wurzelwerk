@@ -29,6 +29,12 @@ import './profil-ansicht.css'
 export interface ProfilAnsichtProps {
   readonly personId: string
   readonly aufSchliessen: () => void
+  /**
+   * Die Person wurde im Editor (Reiter „Verwaltung") gelöscht (AP-1.30 PR 14f, V-130-14-nach-loeschen): die Überlagerung
+   * schließt wie bei `aufSchliessen`, aber die Listenzeile gibt es nicht mehr — der Besitzer legt den Fokus auf die
+   * Liste. Ohne Angabe wie `aufSchliessen`.
+   */
+  readonly aufGeloescht?: () => void
 }
 
 /** Welche der beiden Schubladen (S-08/S-09) offen ist, und für welches Grunddaten-Feld — höchstens
@@ -60,7 +66,7 @@ type PersonAnsicht = { readonly art: 'lesen'; readonly fokusAufBearbeiten: boole
  * Kombinationen über `src/main/menue/tastenkuerzel.ts`) — ein einzelner `key === 'Escape'`-Vergleich
  * braucht keine Zuordnung dort.
  */
-export function ProfilAnsicht({ personId, aufSchliessen }: ProfilAnsichtProps) {
+export function ProfilAnsicht({ personId, aufSchliessen, aufGeloescht }: ProfilAnsichtProps) {
   const [ansicht, setAnsicht] = useState<PersonAnsicht>({ art: 'lesen', fokusAufBearbeiten: false })
   // `typeof document`: `renderToStaticMarkup` in den Einheitstests läuft ohne DOM.
   const [ausgangsElement] = useState<Element | null>(() => (typeof document === 'undefined' ? null : document.activeElement))
@@ -79,6 +85,7 @@ export function ProfilAnsicht({ personId, aufSchliessen }: ProfilAnsichtProps) {
         personId={personId}
         aufFertig={() => setAnsicht({ art: 'lesen', fokusAufBearbeiten: true })}
         aufSchliessen={aufSchliessen}
+        aufGeloescht={aufGeloescht ?? aufSchliessen}
       />
     )
   }

@@ -73,6 +73,23 @@ export function usePersonLoeschen(): UseMutationResult<null, AppFehler, Ein<'bef
   })
 }
 
+/** `befehl:person.mitAngabenLoeschen` (AP-1.30 PR 14d; Hook PR 14f) — „Person löschen" einer Person OHNE Beziehungen nach
+ * Bestätigung. Bewusst OHNE `SchreibBeobachter` wie `useElternschaftLoeschen`: „erneut versuchen" im Kopf würde ein
+ * gescheitertes Löschen ohne die Bestätigung wiederholen (hueter #218). */
+export function usePersonMitAngabenLoeschen(): UseMutationResult<null, AppFehler, Ein<'befehl:person.mitAngabenLoeschen'>> {
+  return useMutation({
+    mutationFn: (ein: Ein<'befehl:person.mitAngabenLoeschen'>) => ergebnisEntpacken(aufrufen('befehl:person.mitAngabenLoeschen', ein)),
+  })
+}
+
+/** `befehl:person.zumPlatzhalter` (AP-1.30 PR 14d; Hook PR 14f) — „Person löschen" einer Person MIT Beziehungen: sie wird
+ * zum Platzhalter. Nach Bestätigung, ohne `SchreibBeobachter` (Begründung wie `usePersonMitAngabenLoeschen`). */
+export function usePersonZumPlatzhalter(): UseMutationResult<null, AppFehler, Ein<'befehl:person.zumPlatzhalter'>> {
+  return useMutation({
+    mutationFn: (ein: Ein<'befehl:person.zumPlatzhalter'>) => ergebnisEntpacken(aufrufen('befehl:person.zumPlatzhalter', ein)),
+  })
+}
+
 /** `befehl:name.anlegen` (AP-1.12, AP-1.14a: erster Konsument — die Kernfelder-Schreibmaske). */
 export function useNameAnlegen(): UseMutationResult<{ readonly id: string }, AppFehler, Ein<'befehl:name.anlegen'>> {
   return useMutation({
