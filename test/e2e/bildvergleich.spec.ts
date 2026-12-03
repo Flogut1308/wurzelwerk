@@ -618,7 +618,42 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
           for (const theme of ['hell', 'dunkel'] as const) {
             test(`person-bearbeiten-entfernen-dialog-${theme}`, async () => {
               await expect(dialog).toContainText('Zum Platzhalter machen')
+              // Nur die Verlaufszeit ist maskiert. Die Herkunftszeile (trägt das Importdatum) bleibt unmaskiert: ihr
+              // Datum liegt hinter dem Dialog, links davon steht nur der Dateiname — eine Maske läge sichtbar über
+              // dem Dialog (hueter-Auflage #229).
               await aufnahme(fenster, `person-bearbeiten-entfernen-dialog-${theme}`, theme, 'standard', undefined, [
+                editor.locator('.wz-reiter-verwaltung__zeit'),
+              ])
+            })
+          }
+        })
+
+        // AP-1.30 PR 14f (hueter-Auflage #229): der untere Teil des Reiters — Zusammenführen (gesperrt, Hinweis
+        // „Phase 4") und Entfernen (Gefahr-Knopf, Fallzeile) —, den das Motiv Verwaltung unterhalb der Falz nicht
+        // zeigt. NEU, nur Standarddichte. Verankert am unteren Ende des Inhaltsbereichs (`scrollTop = scrollHeight`,
+        // unabhängig von Klick-Scrolls), danach wieder am Anfang, damit die folgenden Motive unverändert bleiben.
+        // Maskiert: die Zeiten im Verlauf und die Herkunftszeile, falls sie noch ins Bild ragen.
+        test.describe('Reiter Verwaltung unten (Zusammenführen, Entfernen) — hell und dunkel', () => {
+          test.beforeAll(async () => {
+            await reiterWaehlen(/^Verwaltung/)
+            await editor.locator('.wz-person-bearbeiten__koerper').evaluate((knoten) => {
+              knoten.scrollTop = knoten.scrollHeight
+            })
+            const panel = editor.getByRole('tabpanel')
+            await expect(panel.getByRole('button', { name: 'Zusammenführen', exact: true })).toBeInViewport()
+            await expect(panel.getByRole('button', { name: 'Person löschen', exact: true })).toBeInViewport()
+          })
+
+          test.afterAll(async () => {
+            await editor.locator('.wz-person-bearbeiten__koerper').evaluate((knoten) => {
+              knoten.scrollTop = 0
+            })
+          })
+
+          for (const theme of ['hell', 'dunkel'] as const) {
+            test(`person-bearbeiten-verwaltung-unten-${theme}`, async () => {
+              await expect(editor.getByRole('tabpanel')).toContainText('Phase 4')
+              await aufnahme(fenster, `person-bearbeiten-verwaltung-unten-${theme}`, theme, 'standard', undefined, [
                 editor.locator('.wz-reiter-verwaltung__herkunft'),
                 editor.locator('.wz-reiter-verwaltung__zeit'),
               ])
