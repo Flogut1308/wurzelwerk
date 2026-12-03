@@ -324,3 +324,15 @@ export function loeschen(tx: Tx, id: string): void {
 export function loeschenNachSubjekt(tx: Tx, subjektTyp: string, subjektId: string): void {
   tx.prepare('DELETE FROM aussage WHERE subjekt_typ = @subjektTyp AND subjekt_id = @subjektId').run({ subjektTyp, subjektId })
 }
+
+/**
+ * Löscht die polymorphen Anhänge `feld_wert` und `medium_zuordnung` zu einem Subjekt (U-130-12-sammel
+ * 12k): beide tragen `subjekt_id` ohne Fremdschlüssel-`CASCADE` (E-7) und blieben nach dem Löschen von
+ * Partnerschaft, Elternschaft oder Ereignis verwaist. `feld_wert` kennt `elternschaft` nicht als
+ * Subjekttyp (CHECK) — das `DELETE` ist dort schlicht leer.
+ */
+export function anhaengeLoeschen(tx: Tx, subjektTyp: string, subjektId: string): void {
+  const p = { subjektTyp, subjektId }
+  tx.prepare('DELETE FROM feld_wert WHERE subjekt_typ = @subjektTyp AND subjekt_id = @subjektId').run(p)
+  tx.prepare('DELETE FROM medium_zuordnung WHERE subjekt_typ = @subjektTyp AND subjekt_id = @subjektId').run(p)
+}
