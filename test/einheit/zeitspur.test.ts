@@ -312,3 +312,33 @@ describe('lebensachse bei sehr vielen Stationen (U-130-13-sammel-2 (f))', () => 
     expect(a).toEqual({ von: 2_400_000, bis: 2_400_000 + anzahl, grenzeVon: 'stationen', grenzeBis: 'stationen' })
   })
 })
+
+describe('lebensachse: entartete Achse aus Stationen (U-130-13-sammel (g))', () => {
+  it('13g: eine einzige datierte Station ohne Geburt und Tod ergibt keine Achse', () => {
+    expect(lebensachse({ geburt: null, tod: null, stationen: [iv('1974'), null] })).toBeNull()
+  })
+
+  it('13g: zwei Stationen im selben Jahr ohne Geburt und Tod ergeben keine Achse', () => {
+    expect(lebensachse({ geburt: null, tod: null, stationen: [iv('01.03.1974'), iv('01.09.1974')] })).toBeNull()
+  })
+
+  it('13g: Geburt und eine Station im selben Jahr ergeben keine Achse (ein Rand aus den Stationen, ein einziges Jahr)', () => {
+    expect(lebensachse({ geburt: iv('1900'), tod: null, stationen: [iv('1900')] })).toBeNull()
+  })
+
+  it('13g: Tod und eine Station im selben Jahr ergeben keine Achse', () => {
+    expect(lebensachse({ geburt: null, tod: iv('1980'), stationen: [iv('1980')] })).toBeNull()
+  })
+
+  it('13g: Geburt und eine spätere Station ergeben eine Achse', () => {
+    expect(lebensachse({ geburt: iv('1900'), tod: null, stationen: [iv('1950')] })).toMatchObject({ grenzeVon: 'geburt', grenzeBis: 'stationen' })
+  })
+
+  it('13g: zwei Stationen in verschiedenen Jahren ergeben eine Achse', () => {
+    expect(lebensachse({ geburt: null, tod: null, stationen: [iv('1950'), iv('1960')] })).toMatchObject({ grenzeVon: 'stationen', grenzeBis: 'stationen' })
+  })
+
+  it('13g: Geburt und Tod im selben Jahr behalten ihre Achse (beide Ränder echt)', () => {
+    expect(lebensachse({ geburt: iv('01.01.1900'), tod: iv('31.12.1900'), stationen: [] })).toMatchObject({ grenzeVon: 'geburt', grenzeBis: 'tod' })
+  })
+})
