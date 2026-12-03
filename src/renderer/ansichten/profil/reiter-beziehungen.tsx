@@ -79,6 +79,19 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
     personennameText({ anzeigename: person.anzeigename, ist_platzhalter: person.istPlatzhalter }, tAllgemein)
   const eigenerName = personennameText(kopf, tAllgemein)
 
+  // Zwei Kanten zur selben Person (z. B. biologisch UND adoptiv) ergäben zweimal denselben Namen für
+  // Bedienhilfen: dann tragen Auswahl und „Trennen" Platz bzw. Typ im zugänglichen Namen (12h). Eindeutige
+  // Personen behalten den schlichten Namen.
+  const kantenJePerson = new Map<string, Set<string>>()
+  for (const kante of [
+    ...ansicht.eltern.flatMap((zeile) => (zeile.art === 'besetzt' ? [zeile.kante] : [])),
+    ...ansicht.partnerschaften.flatMap((karte) => karte.kinder),
+    ...ansicht.kinderOhne,
+  ]) {
+    kantenJePerson.set(kante.personId, (kantenJePerson.get(kante.personId) ?? new Set<string>()).add(kante.kanteId))
+  }
+  const gegenueberJeKarte = ansicht.partnerschaften.map((karte) => (karte.partner.length === 0 ? t('reiter_beziehungen_partner_nicht_erfasst') : karte.partner.map(name).join(', ')))
+
   const aendernFehler = elternschaftAendern.error ?? null
   const fehler = aendernFehler === null ? null : t('reiter_beziehungen_fehler', { titel: tFehler(`${aendernFehler.code}.titel`), was_tun: tFehler(`${aendernFehler.code}.was_tun`) })
   const trennenFehlertext = trennenFehler === null ? null : t('reiter_beziehungen_fehler', { titel: tFehler(`${trennenFehler.code}.titel`), was_tun: tFehler(`${trennenFehler.code}.was_tun`) })
@@ -105,6 +118,11 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
 
   function kantenZeile(kante: BeziehungKante, platz: string | null) {
     const anzeige = name(kante)
+    const typText = t(kantentypSchluessel(kante.typ))
+    const ariaName =
+      (kantenJePerson.get(kante.personId)?.size ?? 0) > 1
+        ? t('reiter_beziehungen_name_mit_zusatz', { name: anzeige, zusatz: platz === null ? typText : t('reiter_beziehungen_zusatz_platz_typ', { platz, typ: typText }) })
+        : anzeige
     return (
       <li key={kante.kanteId} className={`wz-reiter-beziehungen__zeile${kante.istPlatzhalter ? ' wz-reiter-beziehungen__zeile--platzhalter' : ''}`}>
         {platz === null ? null : (
@@ -117,13 +135,13 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
           <Auswahlfeld
             wert={kante.typ}
             optionen={typOptionen}
-            ariaLabel={t('reiter_beziehungen_typ_aria', { name: anzeige })}
+            ariaLabel={t('reiter_beziehungen_typ_aria', { name: ariaName })}
             gesperrt={elternschaftAendern.isPending}
             aufAenderung={(typ) => typWechseln(kante, typ)}
           />
           <Schaltflaeche
             variante="unauffaellig"
-            ariaLabel={t('reiter_beziehungen_trennen_aria', { name: anzeige })}
+            ariaLabel={t('reiter_beziehungen_trennen_aria', { name: ariaName })}
             aufKlick={() => setTrennen({ art: 'elternschaft', id: kante.kanteId, gegenueber: anzeige })}
           >
             {t('reiter_beziehungen_trennen')}
@@ -193,6 +211,10 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
             {ansicht.partnerschaften.map((karte) => {
               const partnerNamen = karte.partner.map(name)
               const gegenueber = partnerNamen.length === 0 ? t('reiter_beziehungen_partner_nicht_erfasst') : partnerNamen.join(', ')
+              const karteAriaName =
+                gegenueberJeKarte.filter((kandidat) => kandidat === gegenueber).length > 1
+                  ? t('reiter_beziehungen_name_mit_zusatz', { name: gegenueber, zusatz: t(kantentypSchluessel(karte.typ)) })
+                  : gegenueber
               const kinderAnzahl = new Set(karte.kinder.map((kind) => kind.personId)).size
               return (
                 <li key={karte.id} className="wz-reiter-beziehungen__karte">
@@ -202,7 +224,7 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
                     <span className="wz-reiter-beziehungen__aktionen">
                       <Schaltflaeche
                         variante="unauffaellig"
-                        ariaLabel={t('reiter_beziehungen_trennen_aria', { name: gegenueber })}
+                        ariaLabel={t('reiter_beziehungen_trennen_aria', { name: karteAriaName })}
                         aufKlick={() => setTrennen({ art: 'partnerschaft', id: karte.id, gegenueber: partnerNamen.length === 0 ? null : gegenueber })}
                       >
                         {t('reiter_beziehungen_trennen')}

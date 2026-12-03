@@ -212,6 +212,8 @@
   "reiter_beziehungen_geschwister_weitere_elternteil": "weitere Geschwister erscheinen, sobald ein Elternteil zugeordnet ist",
   "reiter_beziehungen_geschwister_leer": "Keine Geschwister bekannt.",
   "reiter_beziehungen_typ_aria": "Art der Verbindung zu {{name}}",
+  "reiter_beziehungen_name_mit_zusatz": "{{name}} ({{zusatz}})",
+  "reiter_beziehungen_zusatz_platz_typ": "{{platz}}, {{typ}}",
   "reiter_beziehungen_trennen": "Trennen",
   "reiter_beziehungen_trennen_aria": "Trennen: {{name}}",
   "reiter_beziehungen_trennen_titel": "Verbindung trennen?",
