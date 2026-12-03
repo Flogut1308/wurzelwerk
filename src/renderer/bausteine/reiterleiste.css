@@ -97,6 +97,8 @@
     gap: var(--wz-abstand-8);
     padding: var(--wz-abstand-8) var(--wz-abstand-16);
     overflow-x: auto;
+    /* `scrollIntoView` (aktiver Chip) lässt den Innenabstand stehen statt den Chip an die Kante zu kleben. */
+    scroll-padding-inline: var(--wz-abstand-16);
     scrollbar-width: none;
     background: transparent;
     border-bottom: 0;
