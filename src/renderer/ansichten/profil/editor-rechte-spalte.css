@@ -134,3 +134,22 @@
   font: var(--wz-schrift-technisch);
   color: var(--wz-text-tertiaer);
 }
+
+/* „Ganzen Verlauf öffnen“ — Verweisstil wie „erneut versuchen“ (`speicherstatus.css`), keine Knopffläche. */
+.wz-editor-rechte-spalte__verweis {
+  align-self: flex-start;
+  min-height: var(--wz-trefferflaeche-min);
+  margin-left: calc(-1 * var(--wz-abstand-4));
+  padding: 0 var(--wz-abstand-4);
+  border: 0;
+  border-radius: var(--wz-radius-klein);
+  background: transparent;
+  color: var(--wz-text-akzent);
+  font: var(--wz-schrift-hilfe);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.wz-editor-rechte-spalte__verweis:hover {
+  color: var(--wz-akzent-hover);
+}
