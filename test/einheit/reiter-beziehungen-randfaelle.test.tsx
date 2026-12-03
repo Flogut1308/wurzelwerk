@@ -23,6 +23,8 @@ interface HookZustand {
   variables?: unknown
   /** `true`: `onSuccess` wird NICHT gerufen (z. B. gescheitert). */
   ohneErfolg?: boolean
+  /** Gesetzt: `onError` mit diesem Fehler statt `onSuccess`. */
+  scheitert?: AppFehler
   /** Wird beim `mutate` gerufen, vor `onSuccess` (z. B. um die Daten zu ändern). */
   beiMutate?: (ein: unknown) => void
 }
@@ -41,7 +43,8 @@ vi.mock('../../src/renderer/brücke/befehl-hooks', async (importOriginal) => {
           mutate: (ein: unknown, optionen?: { readonly onSuccess?: () => void; readonly onError?: (f: AppFehler) => void }) => {
             aufrufe.push({ hook: name, ein })
             z.beiMutate?.(ein)
-            if (z.ohneErfolg !== true) optionen?.onSuccess?.()
+            if (z.scheitert !== undefined) optionen?.onError?.(z.scheitert)
+            else if (z.ohneErfolg !== true) optionen?.onSuccess?.()
           },
           isPending: z.isPending ?? false,
           isSuccess: false,
@@ -84,6 +87,21 @@ function knopf(name: string): HTMLButtonElement {
   const treffer = Array.from(document.querySelectorAll('button')).find((kandidat) => (kandidat.getAttribute('aria-label') ?? kandidat.textContent) === name)
   if (treffer === undefined) throw new Error(`Knopf fehlt: ${name}`)
   return treffer
+}
+
+function auswahl(name: string): HTMLSelectElement {
+  const treffer = Array.from(document.querySelectorAll('select')).find((kandidat) => kandidat.getAttribute('aria-label') === name)
+  if (treffer === undefined) throw new Error(`Auswahlfeld fehlt: ${name}`)
+  return treffer
+}
+
+function waehlen(feld: HTMLSelectElement, wert: string): void {
+  act(() => {
+    // React hört auf das native `change`; der Wert muss über den Prototyp-Setter gesetzt werden.
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set
+    setter?.call(feld, wert)
+    feld.dispatchEvent(new Event('change', { bubbles: true }))
+  })
 }
 
 function klicken(element: HTMLElement): void {
@@ -178,5 +196,42 @@ describe('ReiterBeziehungen — Randfälle (Sammel-PR)', () => {
     expect(trennen).toContain('Trennen: Martin')
     expect(trennen).toContain('Trennen: Anna (biologisch)')
     expect(trennen).toContain('Trennen: Anna (Stiefkind)')
+  })
+
+  describe('12d: Typ-Auswahlfeld zeigt den gewählten Wert bis zum Echo der Daten', () => {
+    const FEHLER: AppFehler = { code: 'NICHT_GEFUNDEN_ELTERNSCHAFT', textSchluessel: 'NICHT_GEFUNDEN_ELTERNSCHAFT', vorgangsId: 'v' }
+    function eingabe(typ: PersonDetailBeziehung['kantentyp']): BeziehungenEingabe {
+      return {
+        beziehungen: [beziehung({ person_id: 'v', anzeigename: 'Friedrich', richtung: 'elternteil', geschlecht: 'M', kante_id: 'e-v', kantentyp: typ })],
+        geschwister: [],
+        partnerschaften: [],
+        kinder_ohne_partnerschaft: [],
+      }
+    }
+    const NAME = 'Art der Verbindung zu Friedrich'
+
+    it('bleibt nach erfolgreichem Befehl auf dem gewählten Wert, solange die Daten alt sind', () => {
+      zeige(eingabe('biologisch'))
+      waehlen(auswahl(NAME), 'adoptiv')
+      expect(aufrufe).toHaveLength(1)
+      expect(auswahl(NAME).value).toBe('adoptiv')
+    })
+
+    it('übernimmt mit neuen Daten wieder den Wert aus den Daten (Echo, Undo)', () => {
+      zeige(eingabe('biologisch'))
+      waehlen(auswahl(NAME), 'adoptiv')
+      zeige(eingabe('adoptiv'))
+      expect(auswahl(NAME).value).toBe('adoptiv')
+      // Undo: neue Daten mit dem alten Typ dürfen nicht vom gemerkten Wert überstimmt werden.
+      zeige(eingabe('biologisch'))
+      expect(auswahl(NAME).value).toBe('biologisch')
+    })
+
+    it('fällt bei einem Fehler auf den Wert aus den Daten zurück', () => {
+      zustand['useElternschaftAendern'] = { scheitert: FEHLER }
+      zeige(eingabe('biologisch'))
+      waehlen(auswahl(NAME), 'adoptiv')
+      expect(auswahl(NAME).value).toBe('biologisch')
+    })
   })
 })
