@@ -574,12 +574,49 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
           }
         })
 
-        test.describe('Reiter Verwaltung (Leerzustand, Hüllenbeleg) — vier Kombinationen', () => {
+        // AP-1.30 PR 14f: der Reiter trägt jetzt Inhalt (Kennung, Herkunft, Verlauf, Zusammenführen gesperrt,
+        // Person löschen) statt des Leerzustands — die vier Referenzbilder sind bewusst erneuert. Maskiert sind
+        // die Herkunftszeile (trägt das Importdatum des Runners) und die Zeiten im Verlauf; alles andere ist fester
+        // Inhalt.
+        test.describe('Reiter Verwaltung (Kennung, Herkunft, Verlauf, Löschen) — vier Kombinationen', () => {
           for (const kombination of VIER_KOMBINATIONEN) {
             test(`person-bearbeiten-verwaltung-${kombination.theme}-${kombination.dichte}`, async () => {
               await reiterWaehlen(/^Verwaltung/)
-              await expect(editor.getByRole('tabpanel')).toContainText('kommt in einem späteren Schritt')
-              await aufnahme(fenster, `person-bearbeiten-verwaltung-${kombination.theme}-${kombination.dichte}`, kombination.theme, kombination.dichte)
+              await expect(editor.getByRole('tabpanel').getByRole('button', { name: 'Person löschen', exact: true })).toBeVisible()
+              await expect(editor.getByRole('tabpanel')).toContainText('Importiert aus')
+              await aufnahme(fenster, `person-bearbeiten-verwaltung-${kombination.theme}-${kombination.dichte}`, kombination.theme, kombination.dichte, undefined, [
+                editor.locator('.wz-reiter-verwaltung__herkunft'),
+                editor.locator('.wz-reiter-verwaltung__zeit'),
+              ])
+            })
+          }
+        })
+
+        // AP-1.30 PR 14f (V-130-14-dialog): Bestätigungsdialog „Person löschen?" im Platzhalter-Fall (Walter hat
+        // Beziehungen), Fokus auf „Abbrechen". NEU, nur Standarddichte. Der Hintergrund trägt dieselben Masken wie
+        // das Motiv Verwaltung.
+        test.describe('Dialog „Person löschen?" (Platzhalter-Fall) — hell und dunkel', () => {
+          let dialog: ReturnType<typeof fenster.getByRole>
+
+          test.beforeAll(async () => {
+            await reiterWaehlen(/^Verwaltung/)
+            await editor.getByRole('tabpanel').getByRole('button', { name: 'Person löschen', exact: true }).click()
+            dialog = fenster.getByRole('dialog', { name: 'Person löschen?', exact: true })
+            await expect(dialog.getByRole('button', { name: 'Abbrechen', exact: true })).toBeFocused()
+          })
+
+          test.afterAll(async () => {
+            await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click()
+            await expect(dialog).toHaveCount(0)
+          })
+
+          for (const theme of ['hell', 'dunkel'] as const) {
+            test(`person-bearbeiten-entfernen-dialog-${theme}`, async () => {
+              await expect(dialog).toContainText('Zum Platzhalter machen')
+              await aufnahme(fenster, `person-bearbeiten-entfernen-dialog-${theme}`, theme, 'standard', undefined, [
+                editor.locator('.wz-reiter-verwaltung__herkunft'),
+                editor.locator('.wz-reiter-verwaltung__zeit'),
+              ])
             })
           }
         })
