@@ -58,6 +58,7 @@ import type {
   PersonDetailGeschwister,
   PersonDetailGesundheitseintrag,
   PersonDetailGrunddatenFeld,
+  PersonDetailHerkunft,
   PersonDetailKernangaben,
   PersonDetailLebensdatum,
   PersonDetailName,
@@ -67,7 +68,10 @@ import type {
   PersonDetailSterbeort,
   PersonDetailWarnung,
 } from '../../shared/schemata/person-detail'
+import { dateinameAusPfad, entfernenArt } from '../../core/person/entfernen'
 import { datensatzExistiert } from '../repositories/basis'
+import { herkunftFuerDatensatz } from '../repositories/import-herkunft-repo'
+import { kantenZaehlen } from '../repositories/person-angaben-repo'
 import { anzeigenamenLaden } from './_anzeigenamen'
 import { datumsgruppeBauen } from './person-liste'
 import { personUmfeldLaden, vorfahrenKantenLaden } from './_person-umfeld'
@@ -82,11 +86,19 @@ interface KopfZeile {
   readonly platzhalter_grund: string | null
   readonly kennung: number | null
   readonly lebend_status: string | null
+  readonly erstellt_am: number | null
 }
 
 /** `person.kennung` beim Lesen prüfen (CHECK `kennung >= 1`, docs/schema/0007_kennung_textanker.sql)
  * — `kennungAnzeige` (src/core/person/kennung.ts) wirft bei allem anderen. */
 const KennungSchema = z.number().int().min(1).nullable()
+
+/** Importläufe der Person; Dateiname nie als Pfad (V-130-14-herkunft). Stabil: Zeitpunkt, dann ID. */
+function herkunftLaden(db: Database.Database, personId: string): readonly PersonDetailHerkunft[] {
+  return herkunftFuerDatensatz(db, personId, 'person')
+    .map((h) => ({ import_lauf_id: h.importLaufId, datei_name: h.datei === null ? null : dateinameAusPfad(h.datei), zeitpunkt: h.zeitpunkt }))
+    .sort((a, b) => (a.zeitpunkt ?? 0) - (b.zeitpunkt ?? 0) || (a.import_lauf_id < b.import_lauf_id ? -1 : a.import_lauf_id > b.import_lauf_id ? 1 : 0))
+}
 
 function kopfLaden(db: Database.Database, personId: string): KopfZeile | undefined {
   return db
@@ -96,7 +108,7 @@ function kopfLaden(db: Database.Database, personId: string): KopfZeile | undefin
     >(`SELECT pf.person_id AS person_id, pf.konfidenz_min AS konfidenz_min,
               p.ist_platzhalter AS ist_platzhalter, p.privat AS privat, p.notiz AS notiz,
               p.geschlecht AS geschlecht, p.platzhalter_grund AS platzhalter_grund, p.kennung AS kennung,
-              p.lebend_status AS lebend_status
+              p.lebend_status AS lebend_status, p.erstellt_am AS erstellt_am
        FROM person_flach pf
        JOIN person p ON p.id = pf.person_id
        WHERE pf.person_id = @personId`,
@@ -1423,5 +1435,8 @@ export function personDetail(db: Database.Database, ein: PersonDetailEin): Perso
     offene_punkte: offenePunkteBauen(kopfZeile, beziehungsZeilen, elternJeKind, () => hatTitelbild(db, kopfZeile.person_id), grunddaten, sterbeort, warnungen),
     kernangaben: kernangabenBauen(db, kopfZeile, aussagen, belegeKarte, beziehungsZeilen.eltern, nameVorhanden, lebensereignisse),
     belege_anzahl: belegeAnzahlLaden(db, ein.personId),
+    herkunft_datensatz: herkunftLaden(db, ein.personId),
+    erstellt_am: kopfZeile.erstellt_am,
+    entfernen_art: entfernenArt(kantenZaehlen(db, ein.personId)),
   }
 }

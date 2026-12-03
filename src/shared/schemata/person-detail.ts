@@ -21,6 +21,7 @@
 // einzelnen Beleg, weil sie in `docs/schema/0002_kern.sql` Spalten von `aussage` sind, nicht von
 // `zitat`/`aussage_zitat`. Eine Aussage mit zwei Zitaten hätte sonst dieselbe Begründung zweimal.
 import { z } from 'zod'
+import type { EntfernenArt } from '../../core/person/entfernen'
 import { KERNANGABE_IDS, KERNANGABE_ZUSTAENDE } from '../../core/person/kernangaben'
 import { LEBENSDATUM_ANGABEN, LEBENSDATUM_HERKUNFT } from '../../core/person/lebensdaten'
 import { STERBEORT_HERKUNFT } from '../../core/person/sterbeort'
@@ -487,6 +488,24 @@ export interface PersonDetailAus {
    * ist, ihrer Partnerschaften und der Ereignisse, an denen sie beteiligt ist. Ohne Gesundheitsbelege
    * (Aussagen an `diagnose`/`risikofaktor` gehören zum Gesundheitsreiter). Nur eine Zahl. */
   readonly belege_anzahl: number
+  /** AP-1.30 PR 14e (V-130-14-herkunft): Importläufe dieser Person, älteste zuerst (Zeitpunkt, dann
+   * Lauf-ID). `datei_name` ist NUR der Dateiname (`dateinameAusPfad`), nie der Pfad (Datenschutz).
+   * Leer = manuell angelegt. */
+  readonly herkunft_datensatz: readonly PersonDetailHerkunft[]
+  /** `person.erstellt_am` (Millisekunden seit Epoche, `Date.now()`); `null` nur bei Altbestand ohne Wert. */
+  readonly erstellt_am: number | null
+  /** AP-1.30 PR 14e (V-130-14-befehle): `entfernenArt(kantenZaehlen(…))` — dieselbe Kernregel, nach der
+   * die Entfernen-Befehle ihre Vorbedingung prüfen. */
+  readonly entfernen_art: EntfernenArt
+}
+
+/** Ein Importlauf, aus dem die Person stammt (AP-1.30 PR 14e). */
+export interface PersonDetailHerkunft {
+  readonly import_lauf_id: string
+  /** `null`, wenn `import_lauf.datei` fehlt. */
+  readonly datei_name: string | null
+  /** `import_lauf.zeitpunkt` in Millisekunden seit Epoche (`Date.now()`). */
+  readonly zeitpunkt: number | null
 }
 
 /** Eingabe von `reiterZaehler` (src/core/person/reiter-zaehler.ts) aus dem Lesemodell — die EINE
