@@ -14,11 +14,12 @@ import { personennameIstErsatz, personennameText } from '../../bausteine/persone
 import { Reiterleiste, reiterElementId, reiterInhaltId, type ReiterleisteReiter } from '../../bausteine/reiterleiste'
 import { Schaltflaeche } from '../../bausteine/schaltflaeche'
 import { SchaltflaecheSymbol } from '../../bausteine/schaltflaeche-symbol'
+import { Seitenschublade } from '../../bausteine/seitenschublade'
 import { Speicherstatus } from '../../bausteine/speicherstatus'
 import { Text } from '../../bausteine/text'
 import { editorFeldId } from './editor-feld-id'
-import { EditorRechteSpalte } from './editor-rechte-spalte'
-import { sprungzielElement } from './editor-rechte-spalte-logik'
+import { EditorRechteSpalte, EditorZustandInhalt } from './editor-rechte-spalte'
+import { offenePunkteZeilen, sprungzielElement, zustandLeisteText } from './editor-rechte-spalte-logik'
 import { useEditorSpeicherstatus, type EditorSpeicherstatus } from './editor-speicherstatus'
 import { tabImContainerHalten } from './fokusfang'
 import { darfKontexttasteWirken } from './kontexttaste-logik'
@@ -30,6 +31,7 @@ import { ReiterNamen } from './reiter-namen'
 import { ReiterPerson } from './reiter-person'
 import { ReiterVerwaltung } from './reiter-verwaltung'
 import { VERWALTUNG_VERLAUF_ID } from './reiter-verwaltung-logik'
+import { useSchmalesFenster } from './schmales-fenster'
 import { UnlesbarNachfrage } from './unlesbar-nachfrage'
 import { UnlesbareEingabenKontext, useUnlesbareEingaben, type UnlesbareEingabe } from './unlesbare-eingaben'
 import { ProfilFehler, ProfilLaedt } from './profil-zustaende'
@@ -51,6 +53,16 @@ export interface PersonBearbeitenAnsichtProps {
 
 /** Präfix der Element-IDs von Reitern und Inhaltsbereich (`Reiterleiste`). */
 const ID_PRAEFIX = 'person-bearbeiten'
+
+/** Knopf „Zustand" im Kopf und Leiste „n offene Punkte" unten (< 1100 px): Ziele der Fokusrückgabe. */
+const ZUSTAND_KNOPF_ID = `${ID_PRAEFIX}-zustand-knopf`
+const ZUSTAND_LEISTE_ID = `${ID_PRAEFIX}-zustand-leiste`
+
+/** Offenes Overlay „Zustand": wodurch geöffnet — dorthin geht der Fokus beim Schließen zurück; die Leiste
+ * startet zusätzlich auf „Offene Punkte". */
+interface ZustandOverlay {
+  readonly von: 'knopf' | 'leiste'
+}
 
 /** Was der Nutzer tun wollte, als die Nachfrage „Datum nicht lesbar" kam (U-130-9b-unlesbar). */
 type Verlassen =
@@ -108,11 +120,21 @@ export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen, au
   const abfrage = usePersonDetail({ personId })
   const [aktiv, setAktiv] = useState<ReiterId>('person')
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const koerperRef = useRef<HTMLDivElement | null>(null)
+  const schmal = useSchmalesFenster()
+  const [zustand, setZustand] = useState<ZustandOverlay | null>(null)
   const speicherstatus = useEditorSpeicherstatus()
   const unlesbare = useUnlesbareEingaben((feldIds, aktion) => verlassenMitNachfrage({ art: 'aktion', aktion, feldIds }))
   const [nachfrage, setNachfrage] = useState<OffeneNachfrage | null>(null)
   /** Letzter Sprung aus der rechten Spalte (neues Objekt je Klick, auch auf denselben Punkt). */
   const [sprung, setSprung] = useState<{ readonly reiter: ReiterId; readonly zielId: string } | null>(null)
+
+  // U-130-14f-scrollposition: ein Reiterwechsel ist ein neuer Inhalt — der gemeinsame Scrollbereich beginnt oben
+  // (sonst steht der nächste Reiter mitten im Inhalt, wer unten in „Verwaltung" war). Vor dem Sprung-Effekt
+  // deklariert: ein Sprung scrollt danach über den Fokus zum Feld.
+  useEffect(() => {
+    if (koerperRef.current !== null) koerperRef.current.scrollTop = 0
+  }, [aktiv])
 
   // Sprung zu einem offenen Punkt (AP-1.30 PR 8): nach dem Rendern des gewählten Reiters das Feld
   // fokussieren (`editorFeldId`), sonst den Inhaltsbereich (`tabpanel`, tabIndex 0). Ein Effekt statt
@@ -181,6 +203,36 @@ export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen, au
 
   const zuOffenemPunkt = (reiter: ReiterId, feld: EditorFeld) => verlassenMitNachfrage({ art: 'sprung', reiter, zielId: editorFeldId(ID_PRAEFIX, feld) })
   const zuVerlauf = () => verlassenMitNachfrage({ art: 'sprung', reiter: 'verwaltung', zielId: VERWALTUNG_VERLAUF_ID })
+
+  // Overlay „Zustand" (AP-1.30 PR 15b, Artboard 1d): nur unter 1100 px. Wird das Fenster breiter, schließt es
+  // (die Spalte zeigt den Inhalt dann selbst); der Fokus geht dabei nicht an den (nun verborgenen) Knopf.
+  const zustandOffen = schmal && zustand !== null
+  if (!schmal && zustand !== null) setZustand(null)
+  /** Schließen über Knopf/Escape: Fokus zurück an den Auslöser. */
+  const zustandSchliessen = () => {
+    const von = zustand?.von
+    setZustand(null)
+    if (von !== undefined) document.getElementById(von === 'knopf' ? ZUSTAND_KNOPF_ID : ZUSTAND_LEISTE_ID)?.focus()
+  }
+  /** Sprung aus dem Overlay: erst das Overlay schließen (ohne Fokusrückgabe), dann springen. */
+  const ausOverlay = <A extends unknown[]>(sprungziel: (...argumente: A) => void) => (...argumente: A) => {
+    setZustand(null)
+    sprungziel(...argumente)
+  }
+  const anzahlOffenePunkte = abfrage.isSuccess ? offenePunkteZeilen(abfrage.data.offene_punkte, abfrage.data.beziehungen).length : 0
+
+  // Die Leiste öffnet das Overlay auf „Offene Punkte": Fokus dorthin. Im Effekt des Elternteils, damit er nach
+  // dem Fokus der `Seitenschublade` auf sich selbst läuft (Kindeffekte zuerst).
+  useEffect(() => {
+    if (zustand?.von !== 'leiste') return
+    containerRef.current?.querySelector<HTMLElement>('.wz-seitenschublade [data-zustand-abschnitt="offene-punkte"]')?.focus()
+  }, [zustand])
+
+  // Verbreitert sich das Fenster bei offenem Overlay, hängt dessen Fokus aus: zurück auf den aktiven Reiter.
+  useEffect(() => {
+    if (schmal || document.activeElement !== document.body) return
+    containerRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+  }, [schmal])
 
   useEffect(() => {
     const knoten = containerRef.current
@@ -276,6 +328,7 @@ export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen, au
                 kopf={abfrage.data.kopf}
                 speicherstatus={speicherstatus}
                 unlesbar={unlesbare.eingaben.length > 0}
+                aufZustand={() => setZustand({ von: 'knopf' })}
                 aufSchliessen={() => verlassenMitNachfrage({ art: 'schliessen' })}
               />
               <Reiterleiste
@@ -289,7 +342,7 @@ export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen, au
                 }}
               />
               <div className="wz-person-bearbeiten__koerper-reihe">
-                <div className="wz-person-bearbeiten__koerper">
+                <div ref={koerperRef} className="wz-person-bearbeiten__koerper">
                   <div
                     key={aktiv}
                     role="tabpanel"
@@ -310,6 +363,23 @@ export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen, au
                 </div>
                 <EditorRechteSpalte personId={personId} daten={abfrage.data} aufSprung={zuOffenemPunkt} aufVerlaufOeffnen={zuVerlauf} />
               </div>
+              {anzahlOffenePunkte === 0 ? null : (
+                // Artboard 1d: „3 offene Punkte · antippen zum Öffnen" in Warnkartenoptik; nur unter 1100 px (CSS).
+                <button
+                  type="button"
+                  id={ZUSTAND_LEISTE_ID}
+                  className="wz-person-bearbeiten__zustand-leiste"
+                  aria-haspopup="dialog"
+                  onClick={() => setZustand({ von: 'leiste' })}
+                >
+                  {zustandLeisteText(anzahlOffenePunkte, t)}
+                </button>
+              )}
+              {zustandOffen ? (
+                <Seitenschublade titel={t('rechte_spalte_beschriftung')} aufSchliessen={zustandSchliessen}>
+                  <EditorZustandInhalt personId={personId} daten={abfrage.data} aufSprung={ausOverlay(zuOffenemPunkt)} aufVerlaufOeffnen={ausOverlay(zuVerlauf)} />
+                </Seitenschublade>
+              ) : null}
             </>
           ) : null}
 
@@ -365,12 +435,14 @@ interface PersonenKopfProps {
   readonly speicherstatus: EditorSpeicherstatus
   /** Ein Feld hält einen nicht auflösbaren, ungespeicherten Datumstext (U-130-9b-unlesbar). */
   readonly unlesbar: boolean
+  /** Overlay „Zustand" öffnen (Knopf nur unter 1100 px sichtbar). */
+  readonly aufZustand: () => void
   readonly aufSchliessen: () => void
 }
 
 /** Fester Personenkopf (Artboard 1a): Anzeigename über `personennameText`, Kennung, Speicherstatus,
  * Schließen. Lebensspanne, Status und Kurzbeschreibung kommen mit ihren eigenen PRs. */
-function PersonenKopf({ kopf, speicherstatus, unlesbar, aufSchliessen }: PersonenKopfProps) {
+function PersonenKopf({ kopf, speicherstatus, unlesbar, aufZustand, aufSchliessen }: PersonenKopfProps) {
   const { t } = useTranslation('profil')
   const { t: tAllgemein } = useTranslation('allgemein')
   return (
@@ -383,6 +455,9 @@ function PersonenKopf({ kopf, speicherstatus, unlesbar, aufSchliessen }: Persone
           {kennungAnzeige(kopf.kennung)}
         </Text>
       </div>
+      <Schaltflaeche id={ZUSTAND_KNOPF_ID} klasse="wz-person-bearbeiten__zustand-knopf" variante="unauffaellig" oeffnetDialog aufKlick={aufZustand}>
+        {t('zustand_knopf')}
+      </Schaltflaeche>
       <KopfSpeicherstatus status={speicherstatus} unlesbar={unlesbar} />
       <SchaltflaecheSymbol name="x" variante="unauffaellig" beschriftung={t('schliessen')} aufKlick={aufSchliessen} />
     </div>

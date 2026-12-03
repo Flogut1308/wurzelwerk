@@ -1,8 +1,9 @@
 /*
  * Rechte Spalte „Zustand" von „Person bearbeiten" (AP-1.30 PR 8, Artboard 1a): feste Breite neben
  * der Formularspalte, linke Trennlinie, vertiefte Fläche, eigene Scrollfläche. Unter 1100 px
- * Fensterbreite ausgeblendet (Vorgaben §3.4; das Overlay „Zustand" kommt mit PR 15) — `display:
- * none` nimmt sie auch aus dem Zugänglichkeitsbaum.
+ * Fensterbreite ausgeblendet (Vorgaben §3.4; dort zeigt das Overlay „Zustand" denselben Inhalt, PR 15b)
+ * — `display: none` nimmt sie auch aus dem Zugänglichkeitsbaum. Grenze in Bereichsschreibweise, nie
+ * `max-width: 1099px` (Lücke bei Bruchteilbreiten, docs/80 §33 V-130-15-umbruch; `schmales-fenster.ts`).
  *
  * Designwerte → Tokens: Fläche #F7F5F0 ≈ `--wz-flaeche-grund`, Abschnittsabstand 26 px →
  * `--wz-abstand-24`, Innenabstand 24/22 px → `--wz-abstand-24`/`--wz-abstand-20`; offene Punkte
@@ -13,7 +14,7 @@
   display: none;
 }
 
-@media (min-width: 1100px) {
+@media (width >= 1100px) {
   .wz-editor-rechte-spalte {
     display: flex;
     flex: 0 0 var(--wz-breite-zustandsspalte);

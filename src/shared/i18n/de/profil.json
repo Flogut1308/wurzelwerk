@@ -412,6 +412,9 @@
   "offener_punkt_widerspruch_vorhanden": "Widerspruch vorhanden",
 
   "rechte_spalte_beschriftung": "Zustand der Person",
+  "zustand_knopf": "Zustand",
+  "zustand_leiste_one": "{{count}} offener Punkt · antippen zum Öffnen",
+  "zustand_leiste_other": "{{count}} offene Punkte · antippen zum Öffnen",
   "vollstaendigkeit_titel": "Vollständigkeit",
   "vollstaendigkeit_prozent": "{{prozent}} %",
   "vollstaendigkeit_zeile": "{{erfuellt}} von {{anwendbar}} Kernangaben · {{belegt}} belegt",

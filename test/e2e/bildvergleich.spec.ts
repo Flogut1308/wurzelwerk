@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { kombinationImDomSetzen, VIER_KOMBINATIONEN } from '../../skripte/bilder-hilfen'
+import { fensterbreite, fensterbreiteAufheben } from './fixtures/fensterbreite'
 
 /**
  * AP-1.25 (57_Phase0_Arbeitspakete.md „AP-1.25 — Bildvergleichs-Gate"), geschützter Prüfpfad
@@ -140,37 +141,12 @@ const FENSTER_BREITE_SPALTE = 1280
 const FENSTER_HOEHE_SPALTE = 800
 
 type Fenster = Awaited<ReturnType<Awaited<ReturnType<typeof electron.launch>>['firstWindow']>>
-type CdpSitzung = Awaited<ReturnType<ReturnType<Fenster['context']>['newCDPSession']>>
-
-/** Emuliert eine Ansichtsgröße über CDP (`Emulation.setDeviceMetricsOverride`), statt das echte
- * Fenster zu vergrößern. Belegt (Referenzbilder-Lauf 36194961731): 1280×800 passt NICHT auf den
- * Bildschirm des macOS-CI-Runners — macOS klemmt das Fenster auf die Arbeitsfläche (derselbe
- * Runner machte aus dem Standardfenster 1200×800 eine Inhaltsfläche von 1024×643, s.
- * `FENSTER_BREITE` oben), `window.innerWidth === 1280` wurde nie wahr und der Hook lief in den
- * Timeout. Die Emulation ist bildschirmunabhängig; der Renderer sieht 1280×800 CSS-Pixel,
- * Medienabfragen (`min-width: 1100px`) greifen, die Aufnahme hat 1280×800. Das echte Fenster
- * bleibt die ganze Zeit bei 1000×600 — `ansichtsEmulationBeenden` hebt die Emulation auf und
- * weist die 1000×600 wieder nach, damit Folgemotive unberührt bleiben. */
-async function ansichtsgroesseEmulieren(fenster: Fenster, breite: number, hoehe: number): Promise<CdpSitzung> {
-  const sitzung = await fenster.context().newCDPSession(fenster)
-  await sitzung.send('Emulation.setDeviceMetricsOverride', { width: breite, height: hoehe, deviceScaleFactor: 0, mobile: false })
-  await fenster.waitForFunction(
-    (groesse) => window.innerWidth === groesse.breite && window.innerHeight === groesse.hoehe,
-    { breite, hoehe },
-  )
-  return sitzung
-}
-
-async function ansichtsEmulationBeenden(
-  app: Awaited<ReturnType<typeof electron.launch>>,
-  fenster: Fenster,
-  sitzung: CdpSitzung | undefined,
-): Promise<void> {
-  if (sitzung !== undefined) {
-    await sitzung.send('Emulation.clearDeviceMetricsOverride')
-    await sitzung.detach()
-  }
-  // Auch ohne Sitzung (Hook vorher gescheitert): feste Größe erneut setzen und nachweisen.
+/** Die Emulation der Ansichtsgröße steht in `fixtures/fensterbreite.ts` (gemeinsam mit den Ablauf-Specs, docs/80
+ * §33 V-130-15-e2e-breite). Das echte Fenster bleibt die ganze Zeit bei 1000×600 — `ansichtsEmulationBeenden`
+ * hebt die Emulation auf und weist die 1000×600 wieder nach, damit Folgemotive unberührt bleiben. */
+async function ansichtsEmulationBeenden(app: Awaited<ReturnType<typeof electron.launch>>, fenster: Fenster): Promise<void> {
+  await fensterbreiteAufheben(fenster)
+  // Auch wenn der Hook vorher gescheitert ist: feste Größe erneut setzen und nachweisen.
   await fensterAufFesteGroesseSetzen(app, fenster)
 }
 
@@ -608,11 +584,8 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
           test.afterAll(async () => {
             await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click()
             await expect(dialog).toHaveCount(0)
-            // Der Klick auf „Person löschen" hat den Inhaltsbereich gescrollt, und der Bereich behält seine Lage beim
-            // Reiterwechsel — zurück an den Anfang, damit die folgenden Motive (rechte Spalte, Orte) unverändert bleiben.
-            await editor.locator('.wz-person-bearbeiten__koerper').evaluate((knoten) => {
-              knoten.scrollTop = 0
-            })
+            // Kein Zurückscrollen mehr nötig (U-130-14f-scrollposition, PR 15b): der Reiterwechsel scrollt den
+            // Inhaltsbereich selbst an den Anfang; das nächste Motiv verankert seine Lage ohnehin ausdrücklich.
           })
 
           for (const theme of ['hell', 'dunkel'] as const) {
@@ -661,22 +634,48 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
           }
         })
 
+        // AP-1.30 PR 15b (V-130-15-overlay, Artboard 1d): Overlay „Zustand" im schmalen Fenster (1000 px), geöffnet
+        // über den Knopf im Kopf, als Seitenschublade über dem Reiter Person. NEU, nur Standarddichte. Die
+        // Verlaufszeiten („gerade eben"/„vor n Minuten") hängen an der Laufzeit des Runners und sind maskiert.
+        test.describe('Overlay „Zustand" (1000 px) — hell und dunkel', () => {
+          let overlay: ReturnType<typeof fenster.getByRole>
+
+          test.beforeAll(async () => {
+            await reiterWaehlen(/^Person/)
+            await editor.getByRole('button', { name: 'Zustand', exact: true }).click()
+            overlay = fenster.getByRole('dialog', { name: 'Zustand der Person', exact: true })
+            await expect(overlay).toBeVisible()
+            await expect(overlay.locator('[data-kernangabe]').first()).toBeVisible()
+            await expect(overlay.locator('.wz-editor-rechte-spalte__verlauf-eintrag').first()).toBeAttached()
+          })
+
+          test.afterAll(async () => {
+            await fenster.keyboard.press('Escape')
+            await expect(overlay).toHaveCount(0)
+          })
+
+          for (const theme of ['hell', 'dunkel'] as const) {
+            test(`person-bearbeiten-zustand-overlay-${theme}`, async () => {
+              await aufnahme(fenster, `person-bearbeiten-zustand-overlay-${theme}`, theme, 'standard', undefined, [
+                overlay.locator('.wz-editor-rechte-spalte__zeit'),
+              ])
+            })
+          }
+        })
+
         // AP-1.30 PR 8: rechte Spalte „Zustand" (Vollständigkeit, offene Punkte, Verlauf) bei 1280 px.
         // Walter: Kernangaben mit gemischten Zuständen, offene Punkte (Sterbeort, Eltern, Kind ohne
         // Partnerschaft mit Namen). Die Verlaufszeiten („gerade eben"/„vor n Minuten") hängen an der
         // Laufzeit des Runners und sind maskiert; alles andere ist fester Inhalt. Die 1280×800 sind
-        // emuliert (`ansichtsgroesseEmulieren`, bildschirmunabhängig); danach gilt wieder 1000×600,
+        // emuliert (`fensterbreite`, bildschirmunabhängig); danach gilt wieder 1000×600,
         // damit die folgenden Motive unverändert bleiben.
         test.describe('Rechte Spalte (1280 px) — vier Kombinationen', () => {
-          let emulation: CdpSitzung | undefined
-
           test.beforeAll(async () => {
-            emulation = await ansichtsgroesseEmulieren(fenster, FENSTER_BREITE_SPALTE, FENSTER_HOEHE_SPALTE)
+            await fensterbreite(fenster, FENSTER_BREITE_SPALTE, FENSTER_HOEHE_SPALTE)
           })
 
           test.afterAll(async () => {
-            await ansichtsEmulationBeenden(app, fenster, emulation)
-            emulation = undefined
+            await ansichtsEmulationBeenden(app, fenster)
           })
 
           for (const kombination of VIER_KOMBINATIONEN) {

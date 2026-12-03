@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { z } from 'zod'
 import { AUTOSAVE_DEBOUNCE_MS } from '../../src/shared/autosave'
+import { fensterbreite } from './fixtures/fensterbreite'
 
 /**
  * AP-1.30 (PR 8), langsames Gate: rechte Spalte „Zustand" von „Person bearbeiten" (Artboard 1a)
@@ -15,7 +16,7 @@ import { AUTOSAVE_DEBOUNCE_MS } from '../../src/shared/autosave'
  * - Verlauf: nach einer Änderung steht ein neuer Eintrag oben, Import ohne Dateipfad.
  * - Verlauf: „Ganzen Verlauf öffnen" (PR 15a) wählt den Reiter „Verwaltung" und setzt den Fokus auf
  *   dessen Abschnitt „Verlauf".
- * - Bei 1000 px keine Spalte (Overlay erst mit PR 15).
+ * - Bei 1000 px keine Spalte (stattdessen Overlay „Zustand", `ablauf-23-schmales-fenster.spec.ts`).
  *
  * Zusicherungen an DOM-State und `abfrage:*`-Ergebnisse (kein Log-Datei-Lesen, ENOENT-Flake).
  */
@@ -45,7 +46,6 @@ test.describe('Ablauf 09 — Person bearbeiten: rechte Spalte', () => {
   let app: Awaited<ReturnType<typeof electron.launch>>
   let fenster: Awaited<ReturnType<typeof app.firstWindow>>
   let elternordner: string
-  let emulation: Awaited<ReturnType<ReturnType<typeof fenster.context>['newCDPSession']>> | undefined
 
   test.beforeAll(async () => {
     elternordner = mkdtempSync(join(tmpdir(), 'wurzelwerk-e2e-rechte-spalte-'))
@@ -59,19 +59,9 @@ test.describe('Ablauf 09 — Person bearbeiten: rechte Spalte', () => {
     rmSync(elternordner, { recursive: true, force: true })
   })
 
-  /** Ansichtsgröße über CDP emulieren statt das Fenster zu vergrößern: 1280×800 passt nicht auf den
-   * Bildschirm des macOS-CI-Runners (macOS klemmt das Fenster, `innerWidth` erreicht 1280 nie —
-   * Referenzbilder-Lauf 36194961731, `bildvergleich.spec.ts`). Die Emulation ist bildschirmunabhängig. */
-  async function fensterbreite(breite: number, hoehe: number): Promise<void> {
-    // Sitzung offen lassen: die Emulation gilt nur, solange ihre CDP-Sitzung verbunden ist.
-    emulation ??= await fenster.context().newCDPSession(fenster)
-    await emulation.send('Emulation.setDeviceMetricsOverride', { width: breite, height: hoehe, deviceScaleFactor: 0, mobile: false })
-    await fenster.waitForFunction((groesse) => window.innerWidth === groesse.breite && window.innerHeight === groesse.hoehe, { breite, hoehe })
-  }
-
   test('Vollständigkeit = Daten, Sprung zu offenem Punkt, Verlauf nach Änderung, keine Spalte bei 1000 px', async () => {
     test.setTimeout(90_000)
-    await fensterbreite(1280, 800)
+    await fensterbreite(fenster, 1280, 800)
     await app.evaluate(({ dialog }, gewaehlt) => {
       dialog.showOpenDialog = (() => Promise.resolve({ canceled: false, filePaths: [gewaehlt] })) as typeof dialog.showOpenDialog
     }, elternordner)
@@ -140,13 +130,13 @@ test.describe('Ablauf 09 — Person bearbeiten: rechte Spalte', () => {
     expect(await verlauf.count()).toBeGreaterThanOrEqual(Math.min(vorher + 1, 3))
 
     // Unter 1100 px keine Spalte.
-    await fensterbreite(1000, 600)
+    await fensterbreite(fenster, 1000, 600)
     await expect(spalte).toBeHidden()
   })
 
   test('Ganzen Verlauf öffnen: Reiter Verwaltung aktiv, Fokus auf Abschnitt Verlauf', async () => {
     test.setTimeout(60_000)
-    await fensterbreite(1280, 800)
+    await fensterbreite(fenster, 1280, 800)
     // Der Editor von Walter (Vorlauf-Test) ist noch offen; auf „Person" zurück, damit der Sprung wirklich wechselt.
     const editor = fenster.getByRole('dialog', { name: 'Person bearbeiten', exact: true })
     await expect(editor).toBeVisible()
