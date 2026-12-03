@@ -117,7 +117,7 @@ test.describe('Ablauf 20 — Reiter Leben: Stationen, Zeitspur, Zähler, Anlegen
   test('Szenario anlegen, Reiter öffnen: Reihenfolge, Zeitspur, „ohne Zeitangabe" und Zähler', async () => {
     test.setTimeout(90_000)
     await app.evaluate(({ dialog }, gewaehlt) => {
-      dialog.showOpenDialog = (() => Promise.resolve({ canceled: false, filePaths: [gewaehlt] })) as typeof dialog.showOpenDialog
+      dialog.showOpenDialog = (() => Promise.resolve({ canceled: false, filePaths: [gewaehlt] })) as typeof dialog.showOpenDialog // as: der Ersatz liefert nur den genutzten Teil des Ergebnisses (canceled, filePaths); Electron typisiert Überladungen (mit/ohne Fenster), die ein einzelner Pfeil nicht abdeckt
     }, elternordner)
     await fenster.getByPlaceholder('Projektname').fill('Reiter-Leben-Test')
     await fenster.getByRole('button', { name: 'Neues Projekt anlegen' }).click()
