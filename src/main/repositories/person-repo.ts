@@ -4,9 +4,13 @@
 // `aenderung`-Zeilen automatisch, solange die Transaktion armiert ist (`src/main/journal/kontext.ts`,
 // aufgerufen vom Befehlsbus in `src/main/befehle/bus.ts`).
 import type { PersonAnlegenEin, PersonFeldSetzenEin } from '../../shared/schemata/befehle'
+import type { z } from 'zod'
+import type { PlatzhalterGrundEnum } from '../../shared/schemata/person'
 import type { Tx } from './basis'
 import { kennungZiehen } from './kennung-repo'
 import { mitHauptnameConstraintAus } from './name-form-repo'
+
+type PlatzhalterGrund = z.infer<typeof PlatzhalterGrundEnum>
 
 /** Spalten von `person` (docs/schema/0002_kern.sql + 0005_import_luecken.sql +
  * 0007_kennung_textanker.sql), für `lesen()`. */
@@ -142,6 +146,20 @@ export function loeschen(tx: Tx, id: string): void {
   mitHauptnameConstraintAus(tx, () => {
     tx.prepare('DELETE FROM person WHERE id = @id').run({ id })
   })
+}
+
+/**
+ * Macht eine Person zum Platzhalter (V-130-14-grund): `ist_platzhalter = 1`; `platzhalter_grund` wird nur
+ * gesetzt, solange die Person noch kein Platzhalter war - der Grund eines bestehenden Platzhalters bleibt.
+ */
+export function platzhalterSetzen(tx: Tx, personId: string, grund: PlatzhalterGrund, geaendertAm: number): void {
+  tx.prepare(
+    `UPDATE person
+     SET platzhalter_grund = CASE WHEN ist_platzhalter = 0 THEN @grund ELSE platzhalter_grund END,
+         ist_platzhalter = 1,
+         geaendert_am = @geaendertAm
+     WHERE id = @personId`,
+  ).run({ personId, grund, geaendertAm })
 }
 
 /** Liest eine `person`-Zeile (Spalten explizit, CLAUDE.md §6). `undefined`, wenn `id` nicht existiert. */
