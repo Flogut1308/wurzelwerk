@@ -127,6 +127,10 @@
     "titel": "Person hat keine Beziehungen",
     "was_tun": "Ohne Beziehungen gibt es nichts, was als Platzhalter erhalten bliebe. Die Person stattdessen löschen."
   },
+  "KONFLIKT_PERSON_HAT_ANGABEN": {
+    "titel": "Person hat noch Angaben",
+    "was_tun": "Die Person hat noch eigene Angaben und kann so nicht gelöscht werden. Im Reiter „Verwaltung“ über „Person löschen“ entfernen; dort werden die Angaben mit entfernt."
+  },
   "KONFLIKT_ZYKLUS": {
     "titel": "Verwandtschaft würde einen Zyklus erzeugen",
     "was_tun": "Die Elternschaft nicht anlegen — eine Person kann nicht ihr eigener Vorfahre sein. Die Beziehung prüfen und korrigieren."
