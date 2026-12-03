@@ -409,6 +409,8 @@ Regeln, damit Platzhalter nicht den Bestand verschmutzen:
 - niemals Ziel einer Zusammenführung, sondern **Ersetzung** (entschieden, E22): wird der echte Mensch gefunden, verschwindet der Platzhalter, alle Verweise wandern auf die echte Person, und der Vorgang steht als eigene Transaktionsart `platzhalter_aufgeloest` im Änderungsjournal. Damit ist er rückholbar, belastet aber den Bestand nicht.
 - Plausibilitätsprüfungen ignorieren sie
 
+Nachtrag (AP-1.30 PR 14): Entfernen einer Person mit Beziehungen macht sie zum Platzhalter (V-130-14-*, AP-1.30 PR 14). Ihre Angaben fallen weg, Kennung, Kanten (Elternschaft, Partnerschaft, Assoziation, Merge-Protokoll, geteilte Ereignisse) und Stellung im Baum bleiben; `platzhalter_grund = 'nicht_identifiziert'`. Ohne Kanten wird die Person gelöscht. Kernregel: `src/core/person/entfernen.ts`.
+
 ### 2.15 Quellenart "mündlich" (E6)
 
 Ergänzung an `quelle` für den in Phase 1 häufigsten Fall:
