@@ -95,9 +95,11 @@ async function aufnahme(
   theme: 'hell' | 'dunkel',
   dichte: 'standard' | 'kompakt' = 'standard',
   clip?: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
-  maske?: readonly ReturnType<typeof fenster.locator>[],
+  maske?: readonly ReturnType<typeof fenster.locator>[] | (() => Promise<readonly ReturnType<typeof fenster.locator>[]>),
 ): Promise<void> {
   await fenster.evaluate(kombinationImDomSetzen, { theme, dichte })
+  // Eine Maske als Funktion wird erst NACH Thema/Dichte ausgewertet (die Dichte verschiebt das Layout).
+  const masken = typeof maske === 'function' ? await maske() : maske
   // Maus auf eine neutrale, nicht-interaktive Position bewegen: Chromium blendet die
   // Spin-Buttons nativer `type="number"`-Felder nur bei Hover ein. Ohne diese Zeile hängt die
   // Aufnahme von der zufälligen Maus-Ruheposition nach vorherigen Interaktionen ab (z. B. nach
@@ -107,7 +109,7 @@ async function aufnahme(
   await expect(fenster).toHaveScreenshot(`${name}.png`, {
     ...AUFNAHME_OPTIONEN,
     ...(clip === undefined ? {} : { clip }),
-    ...(maske === undefined ? {} : { mask: [...maske] }),
+    ...(masken === undefined ? {} : { mask: [...masken] }),
   })
 }
 
@@ -149,6 +151,43 @@ async function ansichtsEmulationBeenden(app: Awaited<ReturnType<typeof electron.
   // Auch wenn der Hook vorher gescheitert ist: feste Größe erneut setzen und nachweisen.
   await fensterAufFesteGroesseSetzen(app, fenster)
 }
+
+
+type Editor = ReturnType<Fenster['getByRole']>
+
+/** Maskiert nur, was im sichtbaren Inhaltsbereich des Editors liegt (docs/80 §33 V-130-15-bildsatz): Playwright legt
+ * die Maske auf die Bounding-Box, auch wenn der Inhaltsbereich das Element abschneidet — im schmalen Fenster hätte
+ * eine Maske sonst sichtbar über der Leiste „offene Punkte" gelegen. Ragt ein Element nur teilweise hinein, scheitert
+ * die Aufnahme laut (halb sichtbarer Text wäre nichtdeterministisch). */
+function maskenImKoerper(editor: Editor, selektoren: readonly string[]): () => Promise<readonly ReturnType<Editor['locator']>[]> {
+  return async () => {
+    const koerper = await editor.locator('.wz-person-bearbeiten__koerper').boundingBox()
+    if (koerper === null) throw new Error('Inhaltsbereich des Editors nicht sichtbar')
+    const unten = koerper.y + koerper.height
+    const treffer: ReturnType<Editor['locator']>[] = []
+    for (const selektor of selektoren) {
+      for (const knoten of await editor.locator(selektor).all()) {
+        const box = await knoten.boundingBox()
+        if (box === null) continue
+        if (box.y >= unten || box.y + box.height <= koerper.y) continue // ganz außerhalb: abgeschnitten, nichts zu maskieren
+        if (box.y < koerper.y - 0.5 || box.y + box.height > unten + 0.5) throw new Error(`Maskenziel ${selektor} ragt in die Leiste/den Rand`)
+        treffer.push(knoten)
+      }
+    }
+    return treffer
+  }
+}
+
+/** Scrollt den Inhaltsbereich ans untere Ende (unabhängig von Klick-Scrolls) bzw. an den Anfang. */
+async function koerperScrollen(editor: Editor, unten: boolean): Promise<void> {
+  await editor.locator('.wz-person-bearbeiten__koerper').evaluate((knoten, ans) => {
+    knoten.scrollTop = ans ? knoten.scrollHeight : 0
+  }, unten)
+}
+
+/** Schmales Layout knapp unter der Grenze (V-130-15-umbruch). */
+const FENSTER_BREITE_SCHMAL = 1099
+const FENSTER_HOEHE_SCHMAL = 600
 
 test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
   test.skip(process.platform !== 'darwin', 'nur macOS vergleicht pixelgenau (ADR-012)')
@@ -560,10 +599,7 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
               await reiterWaehlen(/^Verwaltung/)
               await expect(editor.getByRole('tabpanel').getByRole('button', { name: 'Person löschen', exact: true })).toBeVisible()
               await expect(editor.getByRole('tabpanel')).toContainText('Importiert aus')
-              await aufnahme(fenster, `person-bearbeiten-verwaltung-${kombination.theme}-${kombination.dichte}`, kombination.theme, kombination.dichte, undefined, [
-                editor.locator('.wz-reiter-verwaltung__herkunft'),
-                editor.locator('.wz-reiter-verwaltung__zeit'),
-              ])
+              await aufnahme(fenster, `person-bearbeiten-verwaltung-${kombination.theme}-${kombination.dichte}`, kombination.theme, kombination.dichte, undefined, maskenImKoerper(editor, ['.wz-reiter-verwaltung__herkunft', '.wz-reiter-verwaltung__zeit']))
             })
           }
         })
@@ -688,6 +724,68 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
               await aufnahme(fenster, `person-bearbeiten-spalte-${kombination.theme}-${kombination.dichte}`, kombination.theme, kombination.dichte, undefined, [
                 spalte.locator('.wz-editor-rechte-spalte__zeit'),
               ])
+            })
+          }
+        })
+
+        // AP-1.30 PR 15e (V-130-15-bildsatz): breite Motive (1280 px, rechte Spalte sichtbar) der übrigen Reiter, hell/dunkel,
+        // Standarddichte. Beziehungen und Leben (eigene Daten) stehen in ihren Blöcken unten. Die Spalte selbst ist durch
+        // `person-bearbeiten-spalte-*` belegt; hier zählt, dass der Reiterinhalt NEBEN der Spalte steht.
+        test.describe('Breite Reiter (1280 px) — hell und dunkel', () => {
+          test.beforeAll(async () => {
+            await fensterbreite(fenster, FENSTER_BREITE_SPALTE, FENSTER_HOEHE_SPALTE)
+          })
+
+          test.afterAll(async () => {
+            await ansichtsEmulationBeenden(app, fenster)
+          })
+
+          const reiterMotive = [
+            { name: 'namen', reiter: /^Namen/, ueberschrift: 'Namensformen' },
+            { name: 'notizen', reiter: /^Notizen/, ueberschrift: undefined },
+            { name: 'belege-medien', reiter: /^Belege & Medien/, ueberschrift: undefined },
+            { name: 'gesundheit', reiter: /^Gesundheit/, ueberschrift: undefined },
+            { name: 'verwaltung', reiter: /^Verwaltung/, ueberschrift: 'Verwaltung' },
+          ] as const
+          for (const motiv of reiterMotive) {
+            for (const theme of ['hell', 'dunkel'] as const) {
+              test(`person-bearbeiten-${motiv.name}-breit-${theme}-standard`, async () => {
+                await reiterWaehlen(motiv.reiter)
+                const spalte = editor.getByRole('complementary', { name: 'Zustand der Person' })
+                await expect(spalte).toBeVisible()
+                await expect(spalte.locator('.wz-editor-rechte-spalte__verlauf-eintrag').first()).toBeAttached()
+                if (motiv.ueberschrift !== undefined) await expect(editor.getByRole('heading', { name: motiv.ueberschrift, exact: true, level: 2 })).toBeVisible()
+                await koerperScrollen(editor, false)
+                await aufnahme(fenster, `person-bearbeiten-${motiv.name}-breit-${theme}-standard`, theme, 'standard', undefined, maskenImKoerper(editor, [
+                  '.wz-editor-rechte-spalte__zeit',
+                  '.wz-reiter-verwaltung__herkunft',
+                  '.wz-reiter-verwaltung__zeit',
+                ]))
+              })
+            }
+          }
+        })
+
+        // AP-1.30 PR 15e (V-130-15-bildsatz): schmales Layout knapp unter der Grenze (1099 px) — Knopf „Zustand" im Kopf,
+        // Leiste „n offene Punkte · antippen zum Öffnen" über der Fußleiste, Reiterreihe (mit dem Überlauf-Knopf „›",
+        // soweit die Breite ihn braucht). Reiter Person, Walter, hell/dunkel, Standarddichte.
+        test.describe('Schmales Layout (1099 px) — hell und dunkel', () => {
+          test.beforeAll(async () => {
+            await fensterbreite(fenster, FENSTER_BREITE_SCHMAL, FENSTER_HOEHE_SCHMAL)
+          })
+
+          test.afterAll(async () => {
+            await ansichtsEmulationBeenden(app, fenster)
+          })
+
+          for (const theme of ['hell', 'dunkel'] as const) {
+            test(`person-bearbeiten-schmal-1099-${theme}-standard`, async () => {
+              await reiterWaehlen(/^Person/)
+              await expect(editor.getByRole('button', { name: 'Zustand', exact: true })).toBeVisible()
+              await expect(editor.getByRole('button', { name: /antippen zum Öffnen$/ })).toBeVisible()
+              await expect(editor.getByRole('complementary', { name: 'Zustand der Person' })).toBeHidden()
+              await koerperScrollen(editor, false)
+              await aufnahme(fenster, `person-bearbeiten-schmal-1099-${theme}-standard`, theme, 'standard', undefined, maskenImKoerper(editor, ['.wz-editor-rechte-spalte__zeit']))
             })
           }
         })
@@ -1066,6 +1164,45 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
           await aufnahme(fenster, `person-bearbeiten-beziehungen-${theme}-standard`, theme, 'standard')
         })
       }
+
+      // AP-1.30 PR 15e (Randfall 12f): das Motiv oben zeigt nur Eltern und den Anfang der Partnerschaften; die Karte mit
+      // den Kindern, die Geschwister und der Hinweis „Lotte Lenz ist als Kind erfasst" liegen darunter. Verankert am
+      // unteren Ende des Inhaltsbereichs, danach wieder oben.
+      test.describe('Unterer Teil (Partnerschaft, Kinder, Geschwister)', () => {
+        test.beforeAll(async () => {
+          await koerperScrollen(editor, true)
+          await expect(editor.getByRole('region', { name: 'Geschwister', exact: true })).toBeInViewport()
+          await expect(editor.locator('.wz-reiter-beziehungen__karte')).toBeInViewport()
+        })
+
+        test.afterAll(async () => {
+          await koerperScrollen(editor, false)
+        })
+
+        for (const theme of ['hell', 'dunkel'] as const) {
+          test(`person-bearbeiten-beziehungen-unten-${theme}-standard`, async () => {
+            await aufnahme(fenster, `person-bearbeiten-beziehungen-unten-${theme}-standard`, theme, 'standard')
+          })
+        }
+      })
+
+      test.describe('Breit (1280 px)', () => {
+        test.beforeAll(async () => {
+          await fensterbreite(fenster, FENSTER_BREITE_SPALTE, FENSTER_HOEHE_SPALTE)
+        })
+
+        test.afterAll(async () => {
+          await ansichtsEmulationBeenden(app, fenster)
+        })
+
+        for (const theme of ['hell', 'dunkel'] as const) {
+          test(`person-bearbeiten-beziehungen-breit-${theme}-standard`, async () => {
+            await koerperScrollen(editor, false)
+            await expect(editor.getByRole('complementary', { name: 'Zustand der Person' })).toBeVisible()
+            await aufnahme(fenster, `person-bearbeiten-beziehungen-breit-${theme}-standard`, theme, 'standard', undefined, maskenImKoerper(editor, ['.wz-editor-rechte-spalte__zeit']))
+          })
+        }
+      })
     })
 
     // AP-1.30 PR 13d (docs/80 §33 V-130-13-*): Reiter „Leben" mit Zeitspur. Eigene Person über die Befehle, NACH
@@ -1144,6 +1281,44 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
           await aufnahme(fenster, `person-bearbeiten-leben-stationen-${theme}-standard`, theme, 'standard')
         })
       }
+
+      // AP-1.30 PR 15e (Randfall 13f): das Motiv oben zeigt nur die ersten Stationen; die letzte (Tod 1980) und das Ende
+      // der Zeitspur liegen darunter. Verankert am unteren Ende des Inhaltsbereichs, danach wieder oben.
+      test.describe('Unterer Teil (letzte Stationen)', () => {
+        test.beforeAll(async () => {
+          await koerperScrollen(editor, true)
+          await expect(editor.locator('.wz-reiter-leben__station').last()).toBeInViewport()
+        })
+
+        test.afterAll(async () => {
+          await koerperScrollen(editor, false)
+        })
+
+        for (const theme of ['hell', 'dunkel'] as const) {
+          test(`person-bearbeiten-leben-stationen-unten-${theme}-standard`, async () => {
+            await aufnahme(fenster, `person-bearbeiten-leben-stationen-unten-${theme}-standard`, theme, 'standard')
+          })
+        }
+      })
+
+      test.describe('Breit (1280 px)', () => {
+        test.beforeAll(async () => {
+          await fensterbreite(fenster, FENSTER_BREITE_SPALTE, FENSTER_HOEHE_SPALTE)
+        })
+
+        test.afterAll(async () => {
+          await ansichtsEmulationBeenden(app, fenster)
+        })
+
+        for (const theme of ['hell', 'dunkel'] as const) {
+          test(`person-bearbeiten-leben-breit-${theme}-standard`, async () => {
+            await koerperScrollen(editor, false)
+            await expect(editor.getByRole('complementary', { name: 'Zustand der Person' })).toBeVisible()
+            await expect(editor.locator('.wz-reiter-leben__balken').first()).toBeVisible()
+            await aufnahme(fenster, `person-bearbeiten-leben-breit-${theme}-standard`, theme, 'standard', undefined, maskenImKoerper(editor, ['.wz-editor-rechte-spalte__zeit']))
+          })
+        }
+      })
     })
   })
 })
