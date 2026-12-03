@@ -1286,8 +1286,16 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
       // der Zeitspur liegen darunter. Verankert am unteren Ende des Inhaltsbereichs, danach wieder oben.
       test.describe('Unterer Teil (letzte Stationen)', () => {
         test.beforeAll(async () => {
-          await koerperScrollen(editor, true)
-          await expect(editor.locator('.wz-reiter-leben__station').last()).toBeInViewport()
+          // Nachscrollen, bis das Ende steht: die Zeitspur setzt ihre Höhe nach dem ersten Layout.
+          await expect(async () => {
+            await koerperScrollen(editor, true)
+            const werte = await editor.locator('.wz-person-bearbeiten__koerper').evaluate((k) => ({
+              rest: k.scrollHeight - k.clientHeight - k.scrollTop,
+              untenStation: (k.querySelectorAll('.wz-reiter-leben__station').item(4)?.getBoundingClientRect().bottom ?? Number.NaN) - k.getBoundingClientRect().bottom,
+            }))
+            expect(werte, JSON.stringify(werte)).toMatchObject({ rest: expect.closeTo(0, 0) })
+            expect(werte.untenStation, JSON.stringify(werte)).toBeLessThanOrEqual(1)
+          }).toPass({ timeout: 10_000 })
         })
 
         test.afterAll(async () => {
