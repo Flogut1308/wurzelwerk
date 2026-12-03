@@ -102,3 +102,10 @@ export function loeschenAnsicht(entfernenArt: EntfernenArt, istPlatzhalter: bool
     nachher: 'ueberschrift',
   }
 }
+
+/**
+ * Feste DOM-Kennung der Überschrift „Verlauf“ im Reiter „Verwaltung“ (AP-1.30 PR 15a): Sprungziel von
+ * „Ganzen Verlauf öffnen“ in der rechten Spalte. Fest statt `useId`, weil der Editor sie von außen sucht
+ * (`document.getElementById`), wie die Feldkennungen der offenen Punkte (`editorFeldId`).
+ */
+export const VERWALTUNG_VERLAUF_ID = 'person-bearbeiten-verwaltung-verlauf'

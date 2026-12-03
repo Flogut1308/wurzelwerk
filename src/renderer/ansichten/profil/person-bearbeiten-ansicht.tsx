@@ -29,6 +29,7 @@ import { ReiterLeben } from './reiter-leben'
 import { ReiterNamen } from './reiter-namen'
 import { ReiterPerson } from './reiter-person'
 import { ReiterVerwaltung } from './reiter-verwaltung'
+import { VERWALTUNG_VERLAUF_ID } from './reiter-verwaltung-logik'
 import { UnlesbarNachfrage } from './unlesbar-nachfrage'
 import { UnlesbareEingabenKontext, useUnlesbareEingaben, type UnlesbareEingabe } from './unlesbare-eingaben'
 import { ProfilFehler, ProfilLaedt } from './profil-zustaende'
@@ -56,7 +57,8 @@ type Verlassen =
   | { readonly art: 'fertig' }
   | { readonly art: 'schliessen' }
   | { readonly art: 'reiter'; readonly reiter: ReiterId }
-  | { readonly art: 'sprung'; readonly reiter: ReiterId; readonly feld: EditorFeld }
+  /** Sprung in einen Reiter auf das Element `zielId` (Feld eines offenen Punkts, Überschrift Verlauf). */
+  | { readonly art: 'sprung'; readonly reiter: ReiterId; readonly zielId: string }
   /** Aktion im Reiter, die nur die Felder `feldIds` aushängt (hueter #167 H1, Tod-Gruppe ausblenden). */
   | { readonly art: 'aktion'; readonly aktion: () => void; readonly feldIds: readonly string[] }
 
@@ -110,14 +112,14 @@ export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen, au
   const unlesbare = useUnlesbareEingaben((feldIds, aktion) => verlassenMitNachfrage({ art: 'aktion', aktion, feldIds }))
   const [nachfrage, setNachfrage] = useState<OffeneNachfrage | null>(null)
   /** Letzter Sprung aus der rechten Spalte (neues Objekt je Klick, auch auf denselben Punkt). */
-  const [sprung, setSprung] = useState<{ readonly reiter: ReiterId; readonly feld: EditorFeld } | null>(null)
+  const [sprung, setSprung] = useState<{ readonly reiter: ReiterId; readonly zielId: string } | null>(null)
 
   // Sprung zu einem offenen Punkt (AP-1.30 PR 8): nach dem Rendern des gewählten Reiters das Feld
   // fokussieren (`editorFeldId`), sonst den Inhaltsbereich (`tabpanel`, tabIndex 0). Ein Effekt statt
   // eines direkten `focus()` im Klick, weil der neue Reiterinhalt erst mit dem nächsten Rendern da ist.
   useEffect(() => {
     if (sprung === null) return
-    const ziel = sprungzielElement(editorFeldId(ID_PRAEFIX, sprung.feld), reiterInhaltId(ID_PRAEFIX, reiterDomId(sprung.reiter)), (id) =>
+    const ziel = sprungzielElement(sprung.zielId, reiterInhaltId(ID_PRAEFIX, reiterDomId(sprung.reiter)), (id) =>
       document.getElementById(id),
     )
     ziel?.focus()
@@ -143,7 +145,7 @@ export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen, au
         return
       case 'sprung':
         setAktiv(verlassen.reiter)
-        setSprung({ reiter: verlassen.reiter, feld: verlassen.feld })
+        setSprung({ reiter: verlassen.reiter, zielId: verlassen.zielId })
         return
       case 'aktion':
         verlassen.aktion()
@@ -177,7 +179,8 @@ export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen, au
 
   const offeneEingabe = nachfrage === null ? undefined : betroffen(nachfrage.verlassen, nachfrage.erledigt)[0]
 
-  const zuOffenemPunkt = (reiter: ReiterId, feld: EditorFeld) => verlassenMitNachfrage({ art: 'sprung', reiter, feld })
+  const zuOffenemPunkt = (reiter: ReiterId, feld: EditorFeld) => verlassenMitNachfrage({ art: 'sprung', reiter, zielId: editorFeldId(ID_PRAEFIX, feld) })
+  const zuVerlauf = () => verlassenMitNachfrage({ art: 'sprung', reiter: 'verwaltung', zielId: VERWALTUNG_VERLAUF_ID })
 
   useEffect(() => {
     const knoten = containerRef.current
@@ -305,7 +308,7 @@ export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen, au
                     />
                   </div>
                 </div>
-                <EditorRechteSpalte personId={personId} daten={abfrage.data} aufSprung={zuOffenemPunkt} />
+                <EditorRechteSpalte personId={personId} daten={abfrage.data} aufSprung={zuOffenemPunkt} aufVerlaufOeffnen={zuVerlauf} />
               </div>
             </>
           ) : null}

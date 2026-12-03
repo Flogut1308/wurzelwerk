@@ -13,6 +13,8 @@ import { AUTOSAVE_DEBOUNCE_MS } from '../../src/shared/autosave'
  *   Reihenfolge), Prozentwert = `kernangaben.prozent` — die Spalte rechnet nichts selbst (ADR-031).
  * - Offene Punkte: Klick wählt den Reiter des Punkts und setzt den Fokus (Feld, sonst Inhaltsbereich).
  * - Verlauf: nach einer Änderung steht ein neuer Eintrag oben, Import ohne Dateipfad.
+ * - Verlauf: „Ganzen Verlauf öffnen" (PR 15a) wählt den Reiter „Verwaltung" und setzt den Fokus auf
+ *   dessen Abschnitt „Verlauf".
  * - Bei 1000 px keine Spalte (Overlay erst mit PR 15).
  *
  * Zusicherungen an DOM-State und `abfrage:*`-Ergebnisse (kein Log-Datei-Lesen, ENOENT-Flake).
@@ -140,5 +142,26 @@ test.describe('Ablauf 09 — Person bearbeiten: rechte Spalte', () => {
     // Unter 1100 px keine Spalte.
     await fensterbreite(1000, 600)
     await expect(spalte).toBeHidden()
+  })
+
+  test('Ganzen Verlauf öffnen: Reiter Verwaltung aktiv, Fokus auf Abschnitt Verlauf', async () => {
+    test.setTimeout(60_000)
+    await fensterbreite(1280, 800)
+    // Der Editor von Walter (Vorlauf-Test) ist noch offen; auf „Person" zurück, damit der Sprung wirklich wechselt.
+    const editor = fenster.getByRole('dialog', { name: 'Person bearbeiten', exact: true })
+    await expect(editor).toBeVisible()
+    await editor.getByRole('tab', { name: /^Person/ }).click()
+    await expect(editor.locator('#person-bearbeiten-reiter-person')).toHaveAttribute('aria-selected', 'true')
+
+    const spalte = editor.getByRole('complementary', { name: 'Zustand der Person' })
+    await expect(spalte.locator('.wz-editor-rechte-spalte__verlauf-eintrag').first()).toBeVisible()
+    await spalte.getByRole('button', { name: 'Ganzen Verlauf öffnen' }).click()
+
+    await expect(editor.locator('#person-bearbeiten-reiter-verwaltung')).toHaveAttribute('aria-selected', 'true')
+    const fokus = await fenster.evaluate(() => {
+      const aktiv = document.activeElement
+      return { id: aktiv?.id ?? '', text: aktiv?.textContent ?? '' }
+    })
+    expect(fokus).toEqual({ id: 'person-bearbeiten-verwaltung-verlauf', text: 'Verlauf' })
   })
 })

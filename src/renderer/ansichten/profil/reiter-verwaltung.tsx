@@ -12,7 +12,7 @@ import { useJournalVerlauf } from '../../brücke/abfrage-hooks'
 import { usePersonMitAngabenLoeschen, usePersonZumPlatzhalter } from '../../brücke/befehl-hooks'
 import { verlaufTextUebersetzen, verlaufZeilen, verlaufZeitUebersetzen } from './editor-rechte-spalte-logik'
 import { useMinutentakt } from './editor-speicherstatus'
-import { herkunftZeilen, loeschenAnsicht, verlaufGrenzeErreicht, VERLAUF_VERWALTUNG_GRENZE, type LoeschenAnsicht } from './reiter-verwaltung-logik'
+import { herkunftZeilen, loeschenAnsicht, verlaufGrenzeErreicht, VERLAUF_VERWALTUNG_GRENZE, VERWALTUNG_VERLAUF_ID, type LoeschenAnsicht } from './reiter-verwaltung-logik'
 import './reiter-verwaltung.css'
 
 export interface ReiterVerwaltungProps {
@@ -47,7 +47,6 @@ export function ReiterVerwaltung({ personId, daten, aufGeloescht }: ReiterVerwal
   const ueberschriftRef = useRef<HTMLHeadingElement | null>(null)
   const kennungTitelId = useId()
   const herkunftTitelId = useId()
-  const verlaufTitelId = useId()
   const zusammenfuehrenTitelId = useId()
   const loeschenTitelId = useId()
   const zusammenfuehrenHinweisId = useId()
@@ -140,10 +139,12 @@ export function ReiterVerwaltung({ personId, daten, aufGeloescht }: ReiterVerwal
         </ul>
       </section>
 
-      <section className="wz-reiter-verwaltung__abschnitt" aria-labelledby={verlaufTitelId}>
-        <Text rolle="beschriftung" als="h3" id={verlaufTitelId}>
+      <section className="wz-reiter-verwaltung__abschnitt" aria-labelledby={VERWALTUNG_VERLAUF_ID}>
+        {/* Kein `Text`-Baustein: die Überschrift ist Sprungziel von „Ganzen Verlauf öffnen“ (rechte Spalte) und
+            braucht `tabIndex={-1}` (Fokus per Skript, kein Tabstopp) — Klassen wie `Text rolle="beschriftung"`. */}
+        <h3 id={VERWALTUNG_VERLAUF_ID} tabIndex={-1} className="wz-text wz-text--beschriftung wz-text--farbe-sekundaer">
           {t('verwaltung_verlauf_titel')}
-        </Text>
+        </h3>
         {verlaufAbfrage.isError ? (
           <Text rolle="hilfe" als="p">
             {t('verlauf_fehler')}
