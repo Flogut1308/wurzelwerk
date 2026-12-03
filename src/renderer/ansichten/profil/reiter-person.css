@@ -142,3 +142,21 @@
   gap: var(--wz-abstand-8);
   margin-bottom: var(--wz-abstand-16);
 }
+
+/*
+ * PR 15d — Artboard 1d, schmales Fenster (V-130-15-einspaltig, docs/80 §33): unter 1100 px stehen die
+ * UNABHÄNGIGEN Felder des Hauptnamens untereinander (Vorname(n)/Nachname, Rufname/Kurzbeschreibung). Datum
+ * und Ort einer Angabe (Geburt, Tod) sowie die Sicherheit neben dem Wert bleiben (`angabe-zeile`, flex-wrap).
+ * Bereichsschreibweise wie `schmales-fenster.ts`; in der Spalte ist `flex-basis` die Höhe, darum zurücksetzen.
+ */
+@media (width < 1100px) {
+  .wz-reiter-person__hauptname-zeile {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--wz-abstand-12);
+  }
+
+  .wz-reiter-person__hauptname-zeile > .wz-reiter-person__wert {
+    flex: 0 0 auto;
+  }
+}
