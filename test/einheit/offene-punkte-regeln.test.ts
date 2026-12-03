@@ -7,6 +7,7 @@ import {
   OFFENE_PUNKTE_REGEL_IDS,
   offenePunkteAuswerten,
   regelAktiv,
+  widerspruchZielFuer,
   type OffenePunkteEingabe,
   type OffenerPunkt,
 } from '../../src/core/person/offene-punkte'
@@ -119,6 +120,18 @@ describe('Regelwerk offene Punkte (AP-1.34 PR-C2c)', () => {
       ['widerspruch_vorhanden', 'beziehungen', 'kinder', 'offener_punkt_widerspruch_vorhanden', null],
     ])
     expect(offenePunkteAuswerten(eingabe({ widerspruchPraedikate: [], feldwarnungen: [] }))).toEqual([])
+  })
+
+  it('R4 (U-130-13-kurzbeschreibung-ziel): ein Widerspruch an der Kurzbeschreibung springt in den Reiter „Person", vor die Geburtsfelder', () => {
+    const punkte = offenePunkteAuswerten(eingabe({ widerspruchPraedikate: ['geburtsdatum', 'beruf', 'kurzbeschreibung'] }))
+    // Reihenfolge der Ziele = Reihenfolge im Editor: Kurzbeschreibung steht im Reiter „Person" in der
+    // Hauptname-Gruppe vor Geburt/Tod; die übrigen Angaben liegen im späteren Reiter „Leben".
+    expect(punkte.map((p) => [p.reiter, p.feld])).toEqual([
+      ['person', 'kurzbeschreibung'],
+      ['person', 'geburtsdatum'],
+      ['leben', 'angaben'],
+    ])
+    expect(widerspruchZielFuer('kurzbeschreibung')).toEqual({ reiter: 'person', feld: 'kurzbeschreibung' })
   })
 
   it('R5: kein_portraet bleibt auch mit fehlendem Porträt stumm (aktiv:false bis AP-1.31b)', () => {
