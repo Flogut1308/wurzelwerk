@@ -16,9 +16,13 @@ import {
   personAnlegenEinSchema,
   personFeldSetzenEinSchema,
   personLoeschenEinSchema,
+  personMitAngabenLoeschenEinSchema,
+  personZumPlatzhalterEinSchema,
   type PersonAnlegenEin,
   type PersonFeldSetzenEin,
   type PersonLoeschenEin,
+  type PersonMitAngabenLoeschenEin,
+  type PersonZumPlatzhalterEin,
   nameAnlegenEinSchema,
   nameAendernEinSchema,
   nameLoeschenEinSchema,
@@ -119,6 +123,8 @@ import {
 import { personAnlegen } from './person-anlegen'
 import { personFeldSetzen } from './person-feld-setzen'
 import { personLoeschen } from './person-loeschen'
+import { personMitAngabenLoeschen } from './person-mit-angaben-loeschen'
+import { personZumPlatzhalter } from './person-zum-platzhalter'
 import { nameAnlegen } from './name-anlegen'
 import { nameAendern } from './name-aendern'
 import { nameLoeschen } from './name-loeschen'
@@ -203,6 +209,8 @@ interface BefehlKarte {
   'person.anlegen': { ein: PersonAnlegenEin; aus: { readonly id: string } }
   'person.feldSetzen': { ein: PersonFeldSetzenEin; aus: null }
   'person.loeschen': { ein: PersonLoeschenEin; aus: null }
+  'person.mitAngabenLoeschen': { ein: PersonMitAngabenLoeschenEin; aus: null }
+  'person.zumPlatzhalter': { ein: PersonZumPlatzhalterEin; aus: null }
   'name.anlegen': { ein: NameAnlegenEin; aus: { readonly id: string } }
   'name.aendern': { ein: NameAendernEin; aus: null }
   'name.loeschen': { ein: NameLoeschenEin; aus: null }
@@ -280,6 +288,19 @@ export const REGISTRIERUNG: { readonly [N in BefehlName]: BefehlDef<BefehlEin<N>
     art: 'nutzer',
     beschreibung: () => 'journal.person_geloescht',
     handler: personLoeschen,
+  },
+  // AP-1.30 PR 14d (V-130-14-befehle, -undo): kein Koaleszenzschlüssel, ein Aufruf = ein Undo-Schritt.
+  'person.mitAngabenLoeschen': {
+    schema: personMitAngabenLoeschenEinSchema,
+    art: 'nutzer',
+    beschreibung: () => 'journal.person_geloescht',
+    handler: personMitAngabenLoeschen,
+  },
+  'person.zumPlatzhalter': {
+    schema: personZumPlatzhalterEinSchema,
+    art: 'nutzer',
+    beschreibung: () => 'journal.person_zum_platzhalter',
+    handler: personZumPlatzhalter,
   },
   'name.anlegen': {
     schema: nameAnlegenEinSchema,

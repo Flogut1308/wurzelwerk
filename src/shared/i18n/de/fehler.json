@@ -119,6 +119,14 @@
     "titel": "Negativbefund nicht gefunden",
     "was_tun": "Die Ansicht neu laden. Ist der Negativbefund tatsächlich gelöscht, die Auswahl aufheben und neu beginnen."
   },
+  "KONFLIKT_PERSON_HAT_BEZIEHUNGEN": {
+    "titel": "Person ist mit anderen verbunden",
+    "was_tun": "Die Person kann nicht gelöscht werden, solange sie Beziehungen oder gemeinsame Ereignisse hat. Stattdessen „Zum Platzhalter machen“ wählen oder zuerst die Beziehungen trennen."
+  },
+  "KONFLIKT_PERSON_OHNE_BEZIEHUNGEN": {
+    "titel": "Person hat keine Beziehungen",
+    "was_tun": "Ohne Beziehungen gibt es nichts, was als Platzhalter erhalten bliebe. Die Person stattdessen löschen."
+  },
   "KONFLIKT_ZYKLUS": {
     "titel": "Verwandtschaft würde einen Zyklus erzeugen",
     "was_tun": "Die Elternschaft nicht anlegen — eine Person kann nicht ihr eigener Vorfahre sein. Die Beziehung prüfen und korrigieren."
