@@ -15,6 +15,9 @@ import { fensterbreite, fensterbreiteAufheben } from './fixtures/fensterbreite'
  * - Leiste „n offene Punkte · antippen zum Öffnen": n = Zahl der offenen Punkte der Abfrage, öffnet das Overlay.
  * - Verbreitern schließt das Overlay.
  * - Taste 2 wirkt bei offenem Overlay nicht (danach wieder).
+ * - Einspaltig (PR 15d, V-130-15-einspaltig): unabhängige Felder einer Zeile (Vorname/Nachname) stehen bei
+ *   1099 px untereinander (gleiches x, anderes y), bei 1280 px nebeneinander (gleiches y); Datum und Ort (Geburt)
+ *   behalten ihre Anordnung, die Sicherheit steht auch bei 1099 px neben dem Wert.
  *
  * Die Breite wird ausdrücklich gesetzt (`fixtures/fensterbreite.ts`): lokal ist das Fenster ~1200 px, der
  * CI-Runner 1024 px breit. Zusicherungen an DOM-State und `abfrage:*`-Ergebnisse.
@@ -180,5 +183,53 @@ test.describe('Ablauf 23 — Person bearbeiten: schmales Fenster, Overlay „Zus
     await expect(overlay()).toHaveCount(0)
     await ziffertasteNativ('2')
     await expect(editor().locator('#person-bearbeiten-reiter-namen')).toHaveAttribute('aria-selected', 'true')
+  })
+  test('Einspaltig: Vorname und Nachname bei 1099 untereinander, bei 1280 nebeneinander', async () => {
+    await editor().getByRole('tab', { name: /^Person/ }).click()
+    const vorname = editor().locator('[id$="-hauptname-vornamen"]')
+    const nachname = editor().locator('[id$="-hauptname-nachname"]')
+    const kasten = async (feld: typeof vorname) => {
+      const box = await feld.boundingBox()
+      if (box === null) throw new Error('Feld ohne Box')
+      return box
+    }
+    await fensterbreite(fenster, 1280, 800)
+    await expect(vorname).toBeVisible()
+    const breitV = await kasten(vorname)
+    const breitN = await kasten(nachname)
+    expect(Math.abs(breitV.y - breitN.y)).toBeLessThan(2)
+    expect(breitN.x).toBeGreaterThan(breitV.x + breitV.width - 1)
+
+    await fensterbreite(fenster, 1099, 800)
+    const schmalV = await kasten(vorname)
+    const schmalN = await kasten(nachname)
+    expect(Math.abs(schmalV.x - schmalN.x)).toBeLessThan(2)
+    expect(schmalN.y).toBeGreaterThan(schmalV.y + schmalV.height - 1)
+  })
+
+  test('Einspaltig: Geburt, Anordnung von Datum und Ort bleibt, Sicherheit steht bei 1099 neben dem Wert', async () => {
+    await editor().getByRole('tab', { name: /^Person/ }).click()
+    const datum = editor().locator('#person-bearbeiten-feld-geburtsdatum')
+    const ort = editor().locator('#person-bearbeiten-feld-geburtsort')
+    const sicherheit = editor().locator('section[aria-labelledby="wz-reiter-person-geburt-titel"] .wz-reiter-person__sicherheit').first()
+    const kasten = async (feld: typeof datum) => {
+      await feld.scrollIntoViewIfNeeded()
+      const box = await feld.boundingBox()
+      if (box === null) throw new Error('Feld ohne Box')
+      return box
+    }
+    // Datum und Ort sind je eine eigene Angabe mit eigener Sicherheit (docs/80 §33 V-130-15-einspaltig): ihre
+    // Anordnung zueinander ist bei 1280 und 1099 gleich — die Breite macht daraus keine einzelne Spalte „Feld unter Feld".
+    await fensterbreite(fenster, 1280, 800)
+    const breit = { d: await kasten(datum), o: await kasten(ort) }
+    await fensterbreite(fenster, 1099, 800)
+    const schmal = { d: await kasten(datum), o: await kasten(ort) }
+    expect(Math.abs(schmal.d.x - schmal.o.x) < 2).toBe(Math.abs(breit.d.x - breit.o.x) < 2)
+    expect(Math.abs(schmal.d.y - schmal.o.y) < 2).toBe(Math.abs(breit.d.y - breit.o.y) < 2)
+    // Sicherheit neben dem Wert: gleiche Zeile wie das Datumsfeld, rechts davon.
+    const s = await sicherheit.boundingBox()
+    if (s === null) throw new Error('Sicherheit ohne Box')
+    expect(s.x).toBeGreaterThan(schmal.d.x + schmal.d.width - 1)
+    expect(s.y).toBeLessThan(schmal.d.y + schmal.d.height)
   })
 })
