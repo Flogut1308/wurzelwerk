@@ -225,6 +225,23 @@ export type Zweig =
   /** Leerer Eintrag mit anderer Art bzw. fremder/unbekannter ID abgewiesen (#212 Fälle c/b). */
   | 'ablehnung.uebernehmen.artLeer'
   | 'ablehnung.uebernehmen.fremdLeer'
+  /** AP-1.30 PR 14P (`_befehlsfolge-entfernen.ts`, docs/80 §33 V-130-14-*), am Stand vor dem Befehl gemessen:
+   * `person.mitAngabenLoeschen` an einer Person mit mindestens einer Angabe (Name, Aussage, Negativbefund,
+   * eigenes Ereignis, Notiz) bzw. mit eigenem Ereignis; mit einem eigenen Ereignis, an dem sie in zwei Rollen
+   * beteiligt ist (keine Kante, V-130-14-kante). */
+  | 'entfernen.loeschen.mitAngaben'
+  | 'entfernen.loeschen.eigenesEreignis'
+  | 'entfernen.loeschen.zweiRollen'
+  /** `person.zumPlatzhalter`: mit Restangaben; mit eigenem Ereignis; einzige Kante ein geteiltes Ereignis;
+   * Person war schon Platzhalter (Grund bleibt); ohne Restangaben (No-op, keine Transaktion). */
+  | 'entfernen.platzhalter.mitAngaben'
+  | 'entfernen.platzhalter.eigenesEreignis'
+  | 'entfernen.platzhalter.nurGeteiltesEreignis'
+  | 'entfernen.platzhalter.warPlatzhalter'
+  | 'entfernen.platzhalter.noop'
+  /** Der jeweils andere Befehl (Vorbedingung verletzt): abgelehnt mit genauem Code, ohne Transaktion, bitgleich. */
+  | 'ablehnung.entfernen.hatBeziehungen'
+  | 'ablehnung.entfernen.ohneBeziehungen'
 
 /** Beleg-Pflichtzweige (E-B2-1 (c)): über `{ seed, numRuns }` von `textanker-gueltig.test.ts`
  * (Profil `beleg`) je mehr als 0 Treffer. `undo-bitgleich.test.ts` (Profil `bestand`) prüft seit

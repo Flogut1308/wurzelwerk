@@ -40,14 +40,38 @@
 // abl_ortsname_ai/au/ad einzeln als No-op mutiert → Property schlägt bei Lauf 758/77/19 fehl
 // (Seed/numRuns wie unten); die vorher schon gefangenen 13 Trigger bleiben weiterhin gefangen.
 //
+// AP-1.30 PR 14P (docs/80 §33 V-130-14-befehle): das Modell oben schreibt roh (ohne Bus) und kennt die
+// Entfernen-Befehle nicht. Ein zweiter Fall führt darum Befehlsfolgen des Befehlsfolge-Generators MIT
+// `person.mitAngabenLoeschen`/`person.zumPlatzhalter` (`mitEntfernen: true`, `_befehlsfolge-entfernen.ts`) über den
+// echten Bus aus und vergleicht nach JEDEM erfolgreichen Entfernen sowie am Ende den inkrementellen Stand mit dem
+// Neuaufbau — auf einem Klon (`db.serialize()`), damit der Neuaufbau die weitere Folge nicht beeinflusst.
+//
 // Folgepunkt (nicht Teil dieses Tests): AP-0.12 bringt einen großen Fixture-Korpus
 // (200/2.000/20.000 Personen). Sobald der existiert, sollte dieselbe Bitgleichheits-Prüfung
 // zusätzlich einmal gegen ihn laufen (realistische Verteilung/Größenordnung) — der hier generierte
 // Korpus ist bewusst klein und synthetisch, weil es AP-0.12 zum Zeitpunkt dieses Tests noch nicht gibt.
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import type Database from 'better-sqlite3'
+
+// Mocks wie in undo-bitgleich.test.ts (nur der Befehlsfolge-Fall braucht den Bus).
+vi.mock('electron', () => ({ app: { isPackaged: false } }))
+vi.mock('../../src/main/protokoll/logger', () => ({
+  protokollFehler: vi.fn(),
+  protokollInfo: vi.fn(),
+  protokollDebug: vi.fn(),
+}))
+vi.mock('../../src/main/ipc/ereignisse', () => ({ sendeEreignis: vi.fn() }))
+
 import { alleAbgeleitetenNeuAufbauen } from '../../src/main/datenbank/trigger'
+import { oeffnen } from '../../src/main/datenbank/verbindung'
+import { frischeMigrierteDatenbank } from './_frische-datenbank'
+import {
+  aktionAusfuehren as befehlsfolgeAusfuehren,
+  befehlsfolgeArbitrary,
+  neuerZustand as neuerBefehlsfolgeZustand,
+  type Zweig,
+} from './_befehlsfolge-generator'
 import {
   frischeDatenbankMitAbgeleitetemSchema,
   sucheFtsInhaltAbzug,
@@ -166,4 +190,65 @@ describe('Invariante: abgeleitete Tabellen nach Trigger-Pflege == abgeleitete Ta
     // sonst das vitest-Standard-Timeout von 5000ms. numRuns bleibt bei 1000 — niedriger würde die
     // Mutations-Erkennung schwächen (der geburt_ort_name-Fan-out wird erst bei Lauf 758 gefangen).
   }, 60_000)
+})
+
+/** Vergleicht den inkrementellen Stand der abgeleiteten Tabellen mit dem Neuaufbau auf einem Klon. */
+function abgeleitetGleichPruefen(db: Database.Database): void {
+  expect(verwaisteFtsEintraegeAnzahl(db)).toBe(0)
+  const klon = oeffnen(':memory:', { quelle: db.serialize() })
+  try {
+    alleAbgeleitetenNeuAufbauen(klon)
+    expect(personFlachAbzug(klon)).toBe(personFlachAbzug(db))
+    expect(namePhonetikAbzug(klon)).toBe(namePhonetikAbzug(db))
+    expect(sucheFtsQuelleAbzug(klon)).toBe(sucheFtsQuelleAbzug(db))
+    expect(sucheFtsInhaltAbzug(klon)).toBe(sucheFtsInhaltAbzug(db))
+    expect(verwaisteFtsEintraegeAnzahl(klon)).toBe(0)
+  } finally {
+    klon.close()
+  }
+}
+
+/** Gemessen mit `{ seed: 20261204, numRuns: 100 }` (AP-1.30 PR 14P); Mindesttreffer je die Hälfte. */
+const ENTFERNEN_MESSWERTE: readonly (readonly [Zweig, number])[] = [
+  ['befehl:person.mitAngabenLoeschen', 78],
+  ['befehl:person.zumPlatzhalter', 73],
+]
+
+describe('Invariante: abgeleitete Tabellen == Neuaufbau, auch nach dem Entfernen einer Person (AP-1.30 PR 14P)', () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+  })
+  afterAll(() => {
+    vi.useRealTimers()
+  })
+
+  it('person_flach/name_phonetik/suche_fts_quelle/suche_fts nach jedem person.zumPlatzhalter bzw. person.mitAngabenLoeschen bitgleich mit dem Neuaufbau', () => {
+    const zaehler = new Map<Zweig, number>()
+    fc.assert(
+      fc.property(befehlsfolgeArbitrary({ profil: 'bestand', mitEntfernen: true }), (folge) => {
+        const db = frischeMigrierteDatenbank()
+        try {
+          // Hilfstabelle für `sucheFtsInhaltAbzug`/`verwaisteFtsEintraegeAnzahl` (wie in `_hilfen-abgeleitet.ts`).
+          db.prepare("CREATE VIRTUAL TABLE vocab USING fts5vocab('suche_fts', 'instance')").run()
+          const zustand = neuerBefehlsfolgeZustand()
+          for (const aktion of folge) {
+            const zweige = befehlsfolgeAusfuehren(db, zustand, aktion)
+            if (zustand.entfernung !== undefined) {
+              abgeleitetGleichPruefen(db)
+              for (const z of zweige) {
+                zaehler.set(z, (zaehler.get(z) ?? 0) + 1)
+              }
+            }
+          }
+          abgeleitetGleichPruefen(db)
+        } finally {
+          db.close()
+        }
+      }),
+      { seed: 20261204, numRuns: 100 },
+    )
+    for (const [z, gemessen] of ENTFERNEN_MESSWERTE) {
+      expect(zaehler.get(z) ?? 0, `Deckung ${z} (gemessen ${String(gemessen)})`).toBeGreaterThanOrEqual(Math.floor(gemessen / 2))
+    }
+  }, 180_000)
 })
