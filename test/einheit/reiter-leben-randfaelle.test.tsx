@@ -112,4 +112,52 @@ describe('ReiterLeben, Randfälle', () => {
     zeige(eingabe({ ereignisse: [ereignis('a')] }))
     expect(container.querySelector('[role="alert"]')).toBeNull()
   })
+
+  function ariaNamen(praefix: string): string[] {
+    return Array.from(container.querySelectorAll('button'))
+      .map((knopf) => knopf.getAttribute('aria-label') ?? '')
+      .filter((name) => name.startsWith(praefix))
+  }
+
+  it('13i: gleichartige Stationen im selben Zeitraum haben unterscheidbare Namen (Titel, dann Ort)', () => {
+    zeige(
+      eingabe({
+        ereignisse: [
+          ereignis('a', { datum_wert1: 'um 1940', beschreibung: 'in der Kirche' }),
+          ereignis('b', { datum_wert1: 'um 1940', beschreibung: 'zu Hause' }),
+          ereignis('c', { datum_wert1: 'um 1940', ort_name: 'Lüneburg' }),
+          ereignis('d', { datum_wert1: 'um 1940', ort_name: 'Celle' }),
+        ],
+      }),
+    )
+    for (const praefix of ['Beteiligung entfernen', 'Ereignis löschen']) {
+      const namen = ariaNamen(praefix)
+      expect(namen).toHaveLength(4)
+      expect(new Set(namen).size).toBe(4)
+    }
+    expect(ariaNamen('Ereignis löschen').some((name) => name.includes('in der Kirche'))).toBe(true)
+    expect(ariaNamen('Ereignis löschen').some((name) => name.includes('Lüneburg'))).toBe(true)
+  })
+
+  it('13i: eindeutige Stationen behalten den schlichten Namen', () => {
+    zeige(eingabe({ ereignisse: [ereignis('a', { datum_wert1: 'um 1940', beschreibung: 'in der Kirche' }), ereignis('b', { typ: 'umzug', datum_wert1: 'um 1950' })] }))
+    const namen = ariaNamen('Ereignis löschen')
+    expect(namen.every((name) => !name.includes('in der Kirche'))).toBe(true)
+  })
+
+  it('13i: völlig gleiche Stationen werden durchnummeriert', () => {
+    zeige(eingabe({ ereignisse: [ereignis('a', { datum_wert1: 'um 1940' }), ereignis('b', { datum_wert1: 'um 1940' })] }))
+    const namen = ariaNamen('Ereignis löschen')
+    expect(new Set(namen).size).toBe(2)
+  })
+
+  it('2k: ein langer Originaltext steht gekürzt im aria-label, sichtbar bleibt er vollständig', () => {
+    const lang = 'Anno domini 1743 am Tage nach Michaelis durch den Herrn Pastor getauft in Gegenwart der Paten und vieler Verwandter aus dem Ort'
+    zeige(eingabe({ ereignisse: [ereignis('a', { datum_wert1: lang })] }))
+    const name = ariaNamen('Ereignis löschen')[0] ?? ''
+    expect(name).toContain('…')
+    expect(name).not.toContain(lang)
+    expect(name.length).toBeLessThan(lang.length)
+    expect(container.textContent).toContain(lang)
+  })
 })
