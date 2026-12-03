@@ -287,4 +287,15 @@ test.describe('Ablauf 23 — Person bearbeiten: schmales Fenster, Overlay „Zus
     await fenster.evaluate(() => document.documentElement.removeAttribute('data-dichte'))
     await expect(weiterKnopf()).toBeVisible()
   })
+
+  test('„›" nach Reiterwechsel im kompakten Zustand und Rückkehr zu standard', async () => {
+    await fensterbreite(fenster, 1000, 700)
+    await editor().getByRole('tab').first().click()
+    await fenster.evaluate(() => document.documentElement.setAttribute('data-dichte', 'kompakt'))
+    await expect(weiterKnopf()).toBeHidden()
+    await editor().getByRole('tab', { name: /^Leben/ }).click()
+    await expect(editor().getByRole('tab', { name: /^Leben/ })).toHaveAttribute('aria-selected', 'true')
+    await fenster.evaluate(() => document.documentElement.removeAttribute('data-dichte'))
+    await expect(weiterKnopf()).toBeVisible()
+  })
 })
