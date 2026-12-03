@@ -295,6 +295,7 @@ import { datumswertAktionArbitrary, datumswertAusfuehren, type AktionDatumswert 
 import { kurzbeschreibungAktionArbitrary, kurzbeschreibungAusfuehren, type AktionKurzbeschreibung } from './_befehlsfolge-kurzbeschreibung'
 import { namensteileAktionArbitrary, namensteileAusfuehren, type AktionNamensteile } from './_befehlsfolge-namensteile'
 import { uebernehmenAktionArbitrary, uebernehmenAusfuehren, type AktionUebernehmen } from './_befehlsfolge-uebernehmen'
+import { entfernenAktionArbitrary, entfernenAusfuehren, type AktionEntfernen, type EntfernungInfo } from './_befehlsfolge-entfernen'
 import {
   befehlBeobachtet,
   feldAusRoh,
@@ -830,6 +831,7 @@ export type Aktion =
   | AktionKurzbeschreibung
   | AktionNamensteile
   | AktionUebernehmen
+  | AktionEntfernen
 
 /** Arbitrary für eine schema-konforme `PersonAnlegenEin`-Nutzlast (`personAnlegenEinSchema`, `src/shared/schemata/befehle.ts`). */
 function personAnlegenEinArbitrary(): fc.Arbitrary<PersonAnlegenEin> {
@@ -1544,7 +1546,13 @@ function aktionArbitrary(profil: GeneratorProfil): fc.Arbitrary<Aktion> {
  * `mitUebernehmen: true` (`undo-bitgleich`, `namensteil-sortierindex-eindeutig`) als weiteres, NOCH SPÄTER
  * gezogenes Tupelelement, eingeflochten (von hinten gezählt) NACH den Namensteil-Aktionen. Ohne die Option ist
  * die Folge unverändert; mit ihr ist sie ohne die `uebernehmen`-Aktionen Zug um Zug dieselbe wie ohne die
- * Option — nachgewiesen in `befehlsfolge-uebernehmen-einflechtung.test.ts` (samt Gegenprobe). */
+ * Option — nachgewiesen in `befehlsfolge-uebernehmen-einflechtung.test.ts` (samt Gegenprobe).
+ *
+ * AP-1.30 PR 14P (ENTFERNEN-EINFLECHTUNG, docs/80 §33 V-130-14-*, `_befehlsfolge-entfernen.ts`): nur mit
+ * `mitEntfernen: true` (`undo-bitgleich`, `kennung-nie-neu-vergeben` K2, `entfernen-angaben`, der Befehlsfolge-Teil
+ * von `abgeleitet-gleich`) als LETZTES Tupelelement, eingeflochten (von hinten gezählt) nach allen übrigen
+ * Einschüben. Ohne die Option ist die Folge unverändert; mit ihr ist sie ohne die `entfernen`-Aktionen Zug um Zug
+ * dieselbe wie ohne die Option — nachgewiesen in `befehlsfolge-entfernen-einflechtung.test.ts` (samt Gegenprobe). */
 export function befehlsfolgeArbitrary(
   optionen: {
     readonly profil: GeneratorProfil
@@ -1552,6 +1560,7 @@ export function befehlsfolgeArbitrary(
     readonly mitTeilWechsel?: boolean
     readonly mitNamensteilen?: boolean
     readonly mitUebernehmen?: boolean
+    readonly mitEntfernen?: boolean
   } = { profil: 'bestand' },
 ): fc.Arbitrary<readonly Aktion[]> {
   const ohneNamensteile = befehlsfolgeOhneNamensteile(optionen)
@@ -1559,10 +1568,20 @@ export function befehlsfolgeArbitrary(
     optionen.mitNamensteilen !== true
       ? ohneNamensteile
       : fc.tuple(ohneNamensteile, namensteileEinschuebeArbitrary()).map(([folge, namensteile]) => einflechtenVonHinten(folge, namensteile))
-  if (optionen.mitUebernehmen !== true) {
-    return ohneUebernehmen
+  const ohneEntfernen =
+    optionen.mitUebernehmen !== true
+      ? ohneUebernehmen
+      : fc.tuple(ohneUebernehmen, uebernehmenEinschuebeArbitrary()).map(([folge, uebernahmen]) => einflechtenVonHinten(folge, uebernahmen))
+  if (optionen.mitEntfernen !== true) {
+    return ohneEntfernen
   }
-  return fc.tuple(ohneUebernehmen, uebernehmenEinschuebeArbitrary()).map(([folge, uebernahmen]) => einflechtenVonHinten(folge, uebernahmen))
+  return fc.tuple(ohneEntfernen, entfernenEinschuebeArbitrary()).map(([folge, entfernungen]) => einflechtenVonHinten(folge, entfernungen))
+}
+
+/** Die eingeflochtenen `entfernen`-Aktionen samt Stelle (s. „ENTFERNEN-EINFLECHTUNG"); exportiert für die
+ * Gegenprobe in `befehlsfolge-entfernen-einflechtung.test.ts`. */
+export function entfernenEinschuebeArbitrary(): fc.Arbitrary<readonly (readonly [number, Aktion])[]> {
+  return fc.array(fc.tuple(fc.nat({ max: ENTFERNEN_STELLE_MAX }), entfernenAktionArbitrary()), { minLength: ENTFERNEN_EINSCHUEBE_MIN, maxLength: ENTFERNEN_EINSCHUEBE_MAX })
 }
 
 /** Die eingeflochtenen `uebernehmen`-Aktionen samt Stelle (s. „ÜBERNEHMEN-EINFLECHTUNG"); exportiert für die
@@ -1603,6 +1622,11 @@ function befehlsfolgeOhneNamensteile(
     .tuple(hauptfolge, einschuebe, kurz, teilWechsel)
     .map(([folge, datums, kurzbeschreibungen, serien]) => einflechten(einflechten(einflechten(folge, datums), kurzbeschreibungen), serien))
 }
+
+/** Anzahl eingeflochtener Entfernen-Aktionen je Folge (s. „ENTFERNEN-EINFLECHTUNG"). */
+const ENTFERNEN_EINSCHUEBE_MIN = 3
+const ENTFERNEN_EINSCHUEBE_MAX = 6
+const ENTFERNEN_STELLE_MAX = 6
 
 /** Anzahl eingeflochtener Übernehmen-Aktionen je Folge (s. „ÜBERNEHMEN-EINFLECHTUNG"). */
 const UEBERNEHMEN_EINSCHUEBE_MIN = 2
@@ -1783,6 +1807,9 @@ export interface Zustand {
   /** AP-1.34 PR-B2 (hueter PR #119 H3): Anforderung des zuletzt ausgeführten `aussage_zitat.anlegen`,
    * wie `belegAenderung` zu Beginn jeder Aktion zurückgesetzt. */
   belegAnlage: BelegAenderungInfo | undefined
+  /** AP-1.30 PR 14P: der zuletzt erfolgreich ausgeführte Entfernen-Befehl (`_befehlsfolge-entfernen.ts`), wie
+   * `belegAenderung` zu Beginn jeder Aktion zurückgesetzt — für die Orakel in `entfernen-angaben.test.ts`. */
+  entfernung: EntfernungInfo | undefined
   /** AP-1.30 PR 4b: Testuhr (s. `_befehlsfolge-koaleszenz.ts`, Modul-Kommentar UHR). */
   uhrMs: number
   /** AP-1.30 PR 4b: vom Aufrufer von `aktionAusfuehren()` — nach jedem Serienaufruf außer dem letzten. */
@@ -1812,6 +1839,7 @@ export function neuerZustand(): Zustand {
     negativbefundIds: [],
     belegAenderung: undefined,
     belegAnlage: undefined,
+    entfernung: undefined,
     uhrMs: UHR_START_MS,
     zwischenSchritt: () => {
       // Standard: kein Beobachter (Aufrufer, die keine Undo-Schritte mitschreiben).
@@ -2072,6 +2100,7 @@ export function aktionAusfuehren(db: Tx, zustand: Zustand, aktion: Aktion, zwisc
   const zweige: Zweig[] = []
   zustand.belegAenderung = undefined
   zustand.belegAnlage = undefined
+  zustand.entfernung = undefined
   if (zwischenSchritt !== undefined) {
     zustand.zwischenSchritt = zwischenSchritt
   }
@@ -2597,6 +2626,12 @@ function aktionAusfuehrenIn(db: Tx, zustand: Zustand, aktion: Aktion, zweige: Zw
       // AP-1.30 PR 11-0b: s. `_befehlsfolge-uebernehmen.ts`. Neue Formen trägt das Modul selbst in
       // `zustand.uebernahmeFormen` ein.
       uebernehmenAusfuehren(db, zustand, aktion, zweige)
+      return
+    }
+
+    case 'entfernen': {
+      // AP-1.30 PR 14P: s. `_befehlsfolge-entfernen.ts`. Das Modul zieht den Zustand selbst nach.
+      entfernenAusfuehren(db, zustand, aktion, zweige)
       return
     }
 
