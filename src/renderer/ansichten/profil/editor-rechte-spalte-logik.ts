@@ -250,3 +250,10 @@ export function verlaufZeitUebersetzen(zeit: VerlaufZeit, t: BeschreibungUeberse
       return t('speicherstatus_zeit_stunden', { ns: 'allgemein', count: zeit.relativ.anzahl })
   }
 }
+
+/** „n offene Punkte · antippen zum Öffnen" (Leiste im schmalen Fenster, PR 15b) — Plural über i18next
+ * (`count`). Hier statt im JSX, aus demselben Grund wie `kinderDerVerbindungText`: die Vollständigkeitsprüfung
+ * hält `t('…')`-Literale gegen die JSON-Datei, und `_one`/`_other` sind dort keine Zeile ohne Suffix. */
+export function zustandLeisteText(anzahl: number, t: (schluessel: string, werte: Readonly<Record<string, number>>) => string): string {
+  return t('zustand_leiste', { count: anzahl })
+}

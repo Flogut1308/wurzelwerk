@@ -4,7 +4,7 @@
  * Körper, Fußleiste. Flächen nach dem Design: Leisten auf `--wz-flaeche-erhoben` (#FCFBF8), Körper
  * auf `--wz-flaeche-basis` (#FAF8F4). `position: fixed` wie `profil-ansicht.css` (kein Portal —
  * `ListenAnsicht` setzt kein `transform`). Seit AP-1.30 PR 8 steht rechts neben dem scrollenden
- * Körper die Spalte „Zustand" (`editor-rechte-spalte.css`, ab 1100 px); der Inhalt bleibt
+ * Körper die Spalte „Zustand" (`editor-rechte-spalte.css`, ab 1100 px; darunter Overlay, s. Ende); der Inhalt bleibt
  * linksbündig in der Breite der Formularspalte.
  */
 
@@ -109,4 +109,40 @@
   padding: var(--wz-abstand-12) var(--wz-abstand-24);
   background: var(--wz-flaeche-erhoben);
   border-top: 1px solid var(--wz-rahmen-fein);
+}
+
+/*
+ * Schmales Fenster (AP-1.30 PR 15b, Artboard 1d): unter 1100 px ersetzt der Knopf „Zustand" im Kopf die
+ * rechte Spalte (Overlay als `Seitenschublade`), die Leiste darüber zeigt die Zahl offener Punkte in
+ * Warnkartenoptik. Ab 1100 px stehen beide nicht da. Grenze in Bereichsschreibweise, nie
+ * `max-width: 1099px` (Lücke bei Bruchteilbreiten, docs/80 §33 V-130-15-umbruch). Doppelte Klasse für die
+ * Spezifität gegenüber `.wz-schaltflaeche { display: inline-flex }`.
+ */
+.wz-person-bearbeiten__kopf .wz-person-bearbeiten__zustand-knopf {
+  flex: 0 0 auto;
+}
+
+.wz-person-bearbeiten__zustand-leiste {
+  flex: 0 0 auto;
+  min-height: var(--wz-trefferflaeche-min);
+  margin: var(--wz-abstand-8) var(--wz-abstand-24);
+  padding: var(--wz-abstand-8) var(--wz-abstand-12);
+  border: 1px solid var(--wz-status-warnung-rahmen);
+  border-radius: var(--wz-radius-standard);
+  background: var(--wz-status-warnung-flaeche);
+  color: var(--wz-status-warnung-text);
+  font: var(--wz-schrift-koerper-klein);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wz-person-bearbeiten__zustand-leiste:hover {
+  border-color: var(--wz-status-warnung-basis);
+}
+
+@media (width >= 1100px) {
+  .wz-person-bearbeiten .wz-person-bearbeiten__zustand-knopf,
+  .wz-person-bearbeiten .wz-person-bearbeiten__zustand-leiste {
+    display: none;
+  }
 }

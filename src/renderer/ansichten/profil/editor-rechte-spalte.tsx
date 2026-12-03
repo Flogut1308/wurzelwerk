@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { EditorFeld } from '../../../core/person/offene-punkte'
 import type { ReiterId } from '../../../core/person/reiter'
@@ -35,25 +35,40 @@ export interface EditorRechteSpalteProps {
  * Punkte, zuletzt geändert. Alle Zahlen kommen aus `abfrage:person.detail` bzw.
  * `abfrage:journal.verlauf` — hier wird nichts berechnet (ADR-031), nur dargestellt
  * (`editor-rechte-spalte-logik.ts`). Sichtbar ab 1100 px Fensterbreite (CSS); darunter ausgeblendet,
- * bis das Overlay „Zustand" kommt (Vorgaben §3.4, AP-1.30 PR 15).
+ * dort zeigt das Overlay „Zustand" (Seitenschublade, `person-bearbeiten-ansicht.tsx`) denselben
+ * Inhalt (Vorgaben §3.4, AP-1.30 PR 15b).
  */
-export function EditorRechteSpalte({ personId, daten, aufSprung, aufVerlaufOeffnen }: EditorRechteSpalteProps) {
+export function EditorRechteSpalte(props: EditorRechteSpalteProps) {
   const { t } = useTranslation('profil')
   return (
     <aside className="wz-editor-rechte-spalte" aria-label={t('rechte_spalte_beschriftung')}>
+      <EditorZustandInhalt {...props} />
+    </aside>
+  )
+}
+
+/**
+ * Die drei Abschnitte der Spalte, getrennt von ihrer Hülle: in der Spalte (ab 1100 px) und im Overlay
+ * „Zustand" (darunter, AP-1.30 PR 15b) steht derselbe Inhalt. Überschriften-IDs über `useId`, weil beide
+ * gleichzeitig im DOM stehen können (Spalte per CSS verborgen, Overlay offen).
+ */
+export function EditorZustandInhalt({ personId, daten, aufSprung, aufVerlaufOeffnen }: EditorRechteSpalteProps) {
+  return (
+    <>
       <Vollstaendigkeit daten={daten} />
       <OffenePunkte daten={daten} aufSprung={aufSprung} />
       <Verlauf personId={personId} aufVerlaufOeffnen={aufVerlaufOeffnen} />
-    </aside>
+    </>
   )
 }
 
 function Vollstaendigkeit({ daten }: { readonly daten: PersonDetailAus }) {
   const { t } = useTranslation('profil')
+  const titelId = useId()
   const anzeige = vollstaendigkeitAnzeige(daten.kernangaben)
   return (
-    <section className="wz-editor-rechte-spalte__abschnitt" aria-labelledby="wz-editor-rechte-spalte-vollstaendigkeit">
-      <Text rolle="beschriftung" als="h2" id="wz-editor-rechte-spalte-vollstaendigkeit">
+    <section className="wz-editor-rechte-spalte__abschnitt" aria-labelledby={titelId}>
+      <Text rolle="beschriftung" als="h2" id={titelId}>
         {t('vollstaendigkeit_titel')}
       </Text>
       {anzeige === null ? (
@@ -93,11 +108,13 @@ function Vollstaendigkeit({ daten }: { readonly daten: PersonDetailAus }) {
 
 function OffenePunkte({ daten, aufSprung }: { readonly daten: PersonDetailAus; readonly aufSprung: EditorRechteSpalteProps['aufSprung'] }) {
   const { t } = useTranslation('profil')
+  const titelId = useId()
   const zeilen = offenePunkteZeilen(daten.offene_punkte, daten.beziehungen)
   return (
-    <section className="wz-editor-rechte-spalte__abschnitt" aria-labelledby="wz-editor-rechte-spalte-offene-punkte">
+    // `tabIndex={-1}` + `data-zustand-abschnitt`: Ziel des Fokus, wenn die Leiste unten das Overlay öffnet.
+    <section className="wz-editor-rechte-spalte__abschnitt" aria-labelledby={titelId} tabIndex={-1} data-zustand-abschnitt="offene-punkte">
       <div className="wz-editor-rechte-spalte__kopfzeile">
-        <Text rolle="beschriftung" als="h2" id="wz-editor-rechte-spalte-offene-punkte">
+        <Text rolle="beschriftung" als="h2" id={titelId}>
           {t('offene_punkte_titel')}
         </Text>
         <Zaehler anzahl={zeilen.length} />
@@ -131,6 +148,7 @@ function punktMeldung(zeile: OffenerPunktZeile, t: BeschreibungUebersetzer): str
 
 function Verlauf({ personId, aufVerlaufOeffnen }: { readonly personId: string; readonly aufVerlaufOeffnen: () => void }) {
   const { t, i18n } = useTranslation('profil')
+  const titelId = useId()
   const abfrage = useJournalVerlauf({ grenze: VERLAUF_ABFRAGE_GRENZE, personId })
   // Adapter auf die einfache Übersetzerform (s. `menueUebersetzen` in `src/main/menue/menue.ts`).
   const uebersetzen: BeschreibungUebersetzer = (schluessel, optionen) => (optionen === undefined ? i18n.t(schluessel) : i18n.t(schluessel, optionen))
@@ -141,8 +159,8 @@ function Verlauf({ personId, aufVerlaufOeffnen }: { readonly personId: string; r
   const relativ = zeilen.some((zeile) => zeile.zeit.art === 'relativ')
   if (relativ !== mitRelativerZeit) setMitRelativerZeit(relativ)
   return (
-    <section className="wz-editor-rechte-spalte__abschnitt" aria-labelledby="wz-editor-rechte-spalte-verlauf">
-      <Text rolle="beschriftung" als="h2" id="wz-editor-rechte-spalte-verlauf">
+    <section className="wz-editor-rechte-spalte__abschnitt" aria-labelledby={titelId}>
+      <Text rolle="beschriftung" als="h2" id={titelId}>
         {t('verlauf_titel')}
       </Text>
       {abfrage.isError ? (
