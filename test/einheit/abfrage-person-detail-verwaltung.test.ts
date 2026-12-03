@@ -66,6 +66,8 @@ describe('abfrage:person.detail — Verwaltung (AP-1.30 PR 14e)', () => {
   it('Pfad mit Backslash und Umlaut: nur der Dateiname', () => {
     mitDb((db) => {
       importAusfuehren(db, { pfad: ERNA_WALTER })
+      // Testaufbau: Journal-Kontext roh aus, damit der UPDATE ohne Transaktion läuft (kein Produktpfad).
+      db.prepare('UPDATE journal_kontext SET aktiv = 0 WHERE id = 1').run()
       db.prepare('UPDATE import_lauf SET datei = @datei').run({ datei: 'C:\\Users\\Jörg Müller\\Ahnen Daten\\Größe Ürnen.json' })
       const id = personIds(db)[0]
       expect(id).toBeDefined()

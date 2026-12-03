@@ -195,7 +195,7 @@ describe('Leben = Stationszeilen (V-130-13-zaehler)', () => {
   } as unknown as Pick<PersonDetailAus, 'ereignisse' | 'grunddaten' | 'lebensdaten'> // Testdaten
 
   const voll = (e: Pick<PersonDetailAus, 'ereignisse' | 'grunddaten' | 'lebensdaten'>): PersonDetailAus =>
-    ({ ...e, namen: [], beziehungen: [], gesundheit: [], offene_punkte: [], belege_anzahl: 0 }) as unknown as PersonDetailAus // Testdaten: nur die gelesenen Felder
+    ({ ...e, namen: [], beziehungen: [], gesundheit: [], offene_punkte: [], belege_anzahl: 0, herkunft_datensatz: [], erstellt_am: null, entfernen_art: 'loeschen' }) as unknown as PersonDetailAus // Testdaten: nur die gelesenen Felder
 
   it('RZ17 Zähler gleich Zahl der Stationszeilen — undatierte, Pate-Rolle und Stations-Aussagen zählen, Lebensdaten/Kurzbeschreibung/Existenz nicht', () => {
     const zeilen = lebenAnsicht(eingabe).stationen.length

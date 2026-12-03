@@ -156,6 +156,9 @@ function detail(ueberschreibung: Partial<PersonDetailAus> = {}): PersonDetailAus
     offene_punkte: [],
     kernangaben: null,
     belege_anzahl: 2,
+    herkunft_datensatz: [],
+    erstellt_am: null,
+    entfernen_art: 'loeschen',
     ...ueberschreibung,
   }
 }
