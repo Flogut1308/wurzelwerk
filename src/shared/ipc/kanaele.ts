@@ -23,6 +23,8 @@ const kanaele = [
   'befehl:person.anlegen',
   'befehl:person.feldSetzen',
   'befehl:person.loeschen',
+  'befehl:person.mitAngabenLoeschen',
+  'befehl:person.zumPlatzhalter',
   'befehl:name.anlegen',
   'befehl:name.aendern',
   'befehl:name.loeschen',

@@ -5,6 +5,8 @@ import type {
   PersonAnlegenEin,
   PersonFeldSetzenEin,
   PersonLoeschenEin,
+  PersonMitAngabenLoeschenEin,
+  PersonZumPlatzhalterEin,
   NameAnlegenEin,
   NameAendernEin,
   NameLoeschenEin,
@@ -347,6 +349,8 @@ export interface Vertrag {
   'befehl:person.anlegen': { ein: PersonAnlegenEin; aus: { readonly id: string } }
   'befehl:person.feldSetzen': { ein: PersonFeldSetzenEin; aus: null }
   'befehl:person.loeschen': { ein: PersonLoeschenEin; aus: null }
+  'befehl:person.mitAngabenLoeschen': { ein: PersonMitAngabenLoeschenEin; aus: null }
+  'befehl:person.zumPlatzhalter': { ein: PersonZumPlatzhalterEin; aus: null }
   'befehl:name.anlegen': { ein: NameAnlegenEin; aus: { readonly id: string } }
   'befehl:name.aendern': { ein: NameAendernEin; aus: null }
   'befehl:name.loeschen': { ein: NameLoeschenEin; aus: null }

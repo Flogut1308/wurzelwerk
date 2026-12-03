@@ -6,6 +6,8 @@ import {
   personAnlegenEinSchema,
   personFeldSetzenEinSchema,
   personLoeschenEinSchema,
+  personMitAngabenLoeschenEinSchema,
+  personZumPlatzhalterEinSchema,
   nameAnlegenEinSchema,
   nameAendernEinSchema,
   nameLoeschenEinSchema,
@@ -181,6 +183,12 @@ export function ipcRegistrierung(): void {
     fuehreAus(offenesProjektDatenbank(), 'person.feldSetzen', ein),
   )
   registriere('befehl:person.loeschen', personLoeschenEinSchema, (ein) => fuehreAus(offenesProjektDatenbank(), 'person.loeschen', ein))
+  registriere('befehl:person.mitAngabenLoeschen', personMitAngabenLoeschenEinSchema, (ein) =>
+    fuehreAus(offenesProjektDatenbank(), 'person.mitAngabenLoeschen', ein),
+  )
+  registriere('befehl:person.zumPlatzhalter', personZumPlatzhalterEinSchema, (ein) =>
+    fuehreAus(offenesProjektDatenbank(), 'person.zumPlatzhalter', ein),
+  )
 
   // AP-1.12: Schreibbefehle für name/elternschaft/partnerschaft/ereignis/aussage — dasselbe Muster
   // wie die drei `person.*`-Kanäle oben (über den Befehlsbus, `db` per D-DB-Injektion).

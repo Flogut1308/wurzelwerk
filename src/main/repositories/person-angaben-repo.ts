@@ -75,6 +75,11 @@ export function eigeneEreignisIds(tx: Tx, personId: string): readonly string[] {
     .map((zeile) => zeile.id)
 }
 
+/** Zähler aller bisher von dieser Verbindung geänderten Zeilen (SQLite `total_changes()`). */
+function gesamtAenderungen(tx: Tx): number {
+  return tx.prepare<[], ZahlZeile>('SELECT total_changes() AS n').get()?.n ?? 0
+}
+
 /**
  * Löscht die Angaben einer Person (V-130-14-angaben) und lässt die Person selbst samt aller Kanten
  * stehen. Die Reihenfolge ist wichtig: Aussagen, Feldwerte und Zuordnungen werden gelöscht, solange
@@ -82,6 +87,7 @@ export function eigeneEreignisIds(tx: Tx, personId: string): readonly string[] {
  */
 export function angabenLoeschen(tx: Tx, personId: string, geaendertAm: number): void {
   const eigene = eigeneEreignisIds(tx, personId)
+  const aenderungenVorher = gesamtAenderungen(tx)
   mitHauptnameConstraintAus(tx, () => {
     const p = { personId }
     tx.prepare<PersonParameter>(
@@ -121,8 +127,11 @@ export function angabenLoeschen(tx: Tx, personId: string, geaendertAm: number): 
       `UPDATE persona SET person_id = NULL, zuordnung_konfidenz = NULL, zuordnung_begruendung = NULL, zuordnung_datum = NULL
        WHERE person_id = @personId`,
     ).run(p)
-    tx.prepare<PersonParameter & { readonly geaendertAm: number }>(
-      'UPDATE person SET notiz = NULL, unsicherheit = NULL, geaendert_am = @geaendertAm WHERE id = @personId',
-    ).run({ ...p, geaendertAm })
+    // `geaendert_am` nur, wenn sich etwas geändert hat: eine Person ohne Restangaben bleibt unberührt
+    // (No-op, der Bus verwirft die leere Transaktion).
+    tx.prepare<PersonParameter & { readonly geaendertAm: number; readonly etwasGeloescht: 0 | 1 }>(
+      `UPDATE person SET notiz = NULL, unsicherheit = NULL, geaendert_am = @geaendertAm
+       WHERE id = @personId AND (notiz IS NOT NULL OR unsicherheit IS NOT NULL OR @etwasGeloescht = 1)`,
+    ).run({ ...p, geaendertAm, etwasGeloescht: gesamtAenderungen(tx) > aenderungenVorher ? 1 : 0 })
   })
 }

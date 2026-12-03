@@ -92,6 +92,24 @@ export const personLoeschenEinSchema: z.ZodType<PersonLoeschenEin> = z.object({
   id: z.string(),
 })
 
+/** Nutzlast von `befehl:person.mitAngabenLoeschen` (AP-1.30 PR 14d, V-130-14-befehle): Person ohne Beziehungen samt Angaben löschen. */
+export interface PersonMitAngabenLoeschenEin {
+  readonly id: string
+}
+
+export const personMitAngabenLoeschenEinSchema: z.ZodType<PersonMitAngabenLoeschenEin> = z.object({
+  id: z.string(),
+})
+
+/** Nutzlast von `befehl:person.zumPlatzhalter` (AP-1.30 PR 14d, V-130-14-befehle): Person mit Beziehungen zum Platzhalter machen. */
+export interface PersonZumPlatzhalterEin {
+  readonly id: string
+}
+
+export const personZumPlatzhalterEinSchema: z.ZodType<PersonZumPlatzhalterEin> = z.object({
+  id: z.string(),
+})
+
 // -----------------------------------------------------------------------------------------------
 // name.anlegen / name.aendern / name.loeschen (AP-1.12)
 // -----------------------------------------------------------------------------------------------
