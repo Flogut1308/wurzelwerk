@@ -42,6 +42,7 @@ function ankerEnde(i: ZeitIntervall): number {
   return i.modifikator === 'nach' ? i.sortVon : i.sortBis
 }
 
+// Schleife statt `Math.min(...liste)`: der Spread-Aufruf scheitert bei sehr vielen Stationen an der Stack-Grenze.
 export function lebensachse(ein: {
   readonly geburt: ZeitIntervall | null
   readonly tod: ZeitIntervall | null
@@ -57,7 +58,8 @@ export function lebensachse(ein: {
     if (datiert.length === 0) {
       return null
     }
-    von = Math.min(...datiert.map(ankerAnfang))
+    von = Infinity
+    for (const s of datiert) von = Math.min(von, ankerAnfang(s))
     grenzeVon = 'stationen'
   }
   let bis: number
@@ -69,7 +71,8 @@ export function lebensachse(ein: {
     if (datiert.length === 0) {
       return null
     }
-    bis = Math.max(...datiert.map(ankerEnde))
+    bis = -Infinity
+    for (const s of datiert) bis = Math.max(bis, ankerEnde(s))
     grenzeBis = 'stationen'
   }
   if (!(von < bis)) {
