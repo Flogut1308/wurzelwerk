@@ -174,6 +174,17 @@ describe('Overlay „Zustand" im schmalen Fenster (AP-1.30 PR 15b)', () => {
     expect(leiste()).toBeNull()
   })
 
+  it('U-130-15b-fokus-leiste: fällt die Zahl offener Punkte bei offenem Overlay auf 0, geht der Fokus beim Schließen an „Zustand"', () => {
+    klick(leiste())
+    expect(overlay()).not.toBeNull()
+    personDetail.aktuell = detail([])
+    act(() => wurzel.render(<PersonBearbeitenAnsicht personId="p-1" aufFertig={vi.fn()} aufSchliessen={vi.fn()} />))
+    expect(leiste()).toBeNull()
+    escape()
+    expect(overlay()).toBeNull()
+    expect(document.activeElement).toBe(zustandKnopf())
+  })
+
   it('Verbreitern schließt das Overlay; der Fokus bleibt im Editor (aktiver Reiter)', () => {
     klick(zustandKnopf())
     expect(overlay()).not.toBeNull()
