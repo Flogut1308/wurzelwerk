@@ -272,6 +272,17 @@ describe('PersonBearbeitenAnsicht — eigene Ansicht mit acht Reitern (AP-1.30 P
     expect(feldSetzen).toHaveBeenCalledTimes(1)
   })
 
+  it('Reiterwechsel scrollt den Inhaltsbereich an den Anfang (U-130-14f-scrollposition)', () => {
+    profilOeffnen()
+    const editor = editorOeffnen()
+    const koerper = editor.querySelector<HTMLElement>('.wz-person-bearbeiten__koerper')
+    if (koerper === null) throw new Error('Inhaltsbereich fehlt')
+    koerper.scrollTop = 120
+    expect(koerper.scrollTop).toBe(120)
+    act(() => reiter(editor, 'Notizen').click())
+    expect(koerper.scrollTop).toBe(0)
+  })
+
   it('Reiterwahl wird nicht gemerkt: nach „Fertig" und erneutem „Bearbeiten" steht wieder „Person" oben', () => {
     profilOeffnen()
     let editor = editorOeffnen()
