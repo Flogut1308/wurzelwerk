@@ -342,3 +342,47 @@ describe('lebensachse: entartete Achse aus Stationen (U-130-13-sammel (g))', () 
     expect(lebensachse({ geburt: iv('01.01.1900'), tod: iv('31.12.1900'), stationen: [] })).toMatchObject({ grenzeVon: 'geburt', grenzeBis: 'tod' })
   })
 })
+
+describe('Achsenlänge 0 und Ränder (U-130-13-sammel-2 (e), (g))', () => {
+  const tag = (jdn: number): ZeitIntervall => ({ sortVon: jdn, sortBis: jdn, modifikator: 'exakt' })
+  const J = 2_420_000
+
+  it('2e: Geburt und Tod am selben Tag (Länge 0) ergeben keine Achse', () => {
+    expect(lebensachse({ geburt: tag(J), tod: tag(J), stationen: [] })).toBeNull()
+  })
+
+  it('2e: zeitspur auf einer Achse der Länge 0 bleibt endlich und im Bereich 0..1', () => {
+    const achse: Lebensachse = { von: J, bis: J, grenzeVon: 'geburt', grenzeBis: 'tod' }
+    for (const i of [tag(J - 1), tag(J), tag(J + 1), { sortVon: J - 5, sortBis: J + 5, modifikator: 'exakt' as const }]) {
+      const s = zeitspur(i, achse)
+      for (const wert of [s.anfang, s.ende]) {
+        expect(Number.isFinite(wert)).toBe(true)
+        expect(wert).toBeGreaterThanOrEqual(0)
+        expect(wert).toBeLessThanOrEqual(1)
+      }
+      expect(s.anfang).toBeLessThanOrEqual(s.ende)
+    }
+  })
+
+  it('2g: Achse nur bei von < bis; ein Tag Abstand genügt', () => {
+    expect(lebensachse({ geburt: tag(J), tod: tag(J), stationen: [] })).toBeNull()
+    expect(lebensachse({ geburt: tag(J), tod: tag(J + 1), stationen: [] })).toEqual({ von: J, bis: J + 1, grenzeVon: 'geburt', grenzeBis: 'tod' })
+    expect(lebensachse({ geburt: tag(J + 1), tod: tag(J), stationen: [] })).toBeNull()
+  })
+
+  it('2g: Station genau am Rand liegt nicht außerhalb; einen Tag davor/danach schon', () => {
+    const achse: Lebensachse = { von: J, bis: J + 100, grenzeVon: 'geburt', grenzeBis: 'tod' }
+    expect(zeitspur(tag(J), achse)).toMatchObject({ beginntVorAchse: false, endetNachAchse: false, anfang: 0 })
+    expect(zeitspur(tag(J + 100), achse)).toMatchObject({ beginntVorAchse: false, endetNachAchse: false, ende: 1 })
+    expect(zeitspur(tag(J - 1), achse).beginntVorAchse).toBe(true)
+    expect(zeitspur(tag(J + 101), achse).endetNachAchse).toBe(true)
+  })
+
+  it('2g: offene Ränder zählen nur „sicher außerhalb": vor J-Anfang endet genau am Rand ist nicht davor', () => {
+    const achse: Lebensachse = { von: J, bis: J + 100, grenzeVon: 'geburt', grenzeBis: 'tod' }
+    expect(zeitspur({ sortVon: SENTINEL_JDN_MIN, sortBis: J, modifikator: 'vor' }, achse).beginntVorAchse).toBe(false)
+    expect(zeitspur({ sortVon: SENTINEL_JDN_MIN, sortBis: J - 1, modifikator: 'vor' }, achse).beginntVorAchse).toBe(true)
+    expect(zeitspur({ sortVon: J + 100, sortBis: SENTINEL_JDN_MAX, modifikator: 'nach' }, achse).endetNachAchse).toBe(false)
+    expect(zeitspur({ sortVon: J + 101, sortBis: SENTINEL_JDN_MAX, modifikator: 'nach' }, achse).endetNachAchse).toBe(true)
+  })
+})
