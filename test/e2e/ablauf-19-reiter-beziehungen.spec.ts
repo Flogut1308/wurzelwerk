@@ -14,6 +14,8 @@ import { z } from 'zod'
  * - Zwei Typwechsel = zwei Undo-Schritte (kein Textfeld, keine Koaleszenz).
  * - Klaras Kante und die Partnerschaft mit Maria trennen: beide Personen bleiben abfragbar, die Beziehung
  *   ist weg, ⌘Z stellt sie her; Abbrechen ändert nichts.
+ * - Sammel-PR 12i: der offene Punkt „Kind ohne Partnerschaft" (rechte Spalte) springt in den Reiter Beziehungen
+ *   auf den Abschnitt „Partnerschaften" (Sprungziel `kinder`).
  *
  * Menü-Undo über den Menüpunkt im Hauptprozess, per `setImmediate` als eigene Aufgabe (Muster
  * `menuepunktKlicken` in ablauf-13/18, docs/80 §33 V-130-ci-ablauf13). Daten über `window.wurzelwerk.aufrufen`
@@ -285,5 +287,27 @@ test.describe('Ablauf 19 — Reiter Beziehungen: Gruppen, Typwechsel, Trennen', 
     expect(wieder.partnerschaften).toHaveLength(1)
     expect(wieder.partnerschaften[0]?.partner_ids).toEqual([ids.maria])
     expect(wieder.partnerschaften[0]?.kind_ids).toEqual([ids.karl])
+  })
+
+  test('offener Punkt „Kind ohne Partnerschaft" springt in den Reiter Beziehungen auf den Abschnitt Partnerschaften', async () => {
+    // Die rechte Spalte (offene Punkte) gibt es erst ab 1100 px (ablauf-09); die Sitzung bleibt offen,
+    // solange die Emulation gelten soll.
+    const emulation = await fenster.context().newCDPSession(fenster)
+    await emulation.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 0, mobile: false })
+    await fenster.waitForFunction(() => window.innerWidth === 1280 && window.innerHeight === 800)
+    // Anderen Reiter wählen, damit der Sprung den Reiter wirklich wechselt.
+    await editor.getByRole('tab', { name: /^Namen/ }).click()
+    await expect(reiter()).toHaveAttribute('aria-selected', 'false')
+
+    const punkt = editor
+      .getByRole('complementary', { name: 'Zustand der Person' })
+      .locator('.wz-editor-rechte-spalte__punkt')
+      .filter({ hasText: 'Kind ohne Partnerschaft' })
+    await expect(punkt).toHaveCount(1)
+    await punkt.click()
+
+    await expect(reiter()).toHaveAttribute('aria-selected', 'true')
+    await expect(abschnitt('Partnerschaften')).toBeFocused()
+    expect(await fenster.evaluate(() => document.activeElement?.id ?? '')).toBe('person-bearbeiten-feld-kinder')
   })
 })
