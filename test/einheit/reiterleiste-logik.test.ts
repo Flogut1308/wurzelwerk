@@ -63,4 +63,13 @@ describe('scrollZielZumNaechstenChip', () => {
     expect(scrollZielZumNaechstenChip({ scrollWidth: 410, clientWidth: 300, scrollLeft: 0 }, chips)).toBe(110)
     expect(scrollZielZumNaechstenChip({ scrollWidth: 300, clientWidth: 300, scrollLeft: 0 }, [{ links: 0, breite: 300 }])).toBeNull()
   })
+
+  it('Reserve rechts (Knopf „›"): die Chipkante liegt links vom Knopf, nicht darunter', () => {
+    // Sichtbar 300, davon rechts 60 px vom Knopf belegt: Chip 3 (Rand 320) muss bis 240 sichtbar werden → Ziel 80.
+    expect(scrollZielZumNaechstenChip(masse(0), CHIPS, 60)).toBe(80)
+  })
+  it('Reserve rechts: ein Chip, der nur unter dem Knopf liegt, gilt als verdeckt', () => {
+    // Chip 2 endet bei 210 ≤ 300, aber 210 > 300 - 100 → verdeckt; sein Rand wird auf 200 gelegt.
+    expect(scrollZielZumNaechstenChip(masse(0), CHIPS, 100)).toBe(10)
+  })
 })

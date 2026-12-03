@@ -234,4 +234,31 @@ test.describe('Ablauf 23 — Person bearbeiten: schmales Fenster, Overlay „Zus
       .toBe(true)
     expect(await scrollLinks()).toBeGreaterThan(0)
   })
+
+  test('„›" per Tastatur bis zum Ende: der Fokus geht auf den aktiven Reiter, nie auf body (WCAG 2.4.3)', async () => {
+    await fensterbreite(fenster, 700, 700)
+    await editor().getByRole('tab').first().click()
+    await reiterListe().evaluate((knoten) => {
+      knoten.scrollLeft = 0
+    })
+    await expect(weiterKnopf()).toBeVisible()
+    await weiterKnopf().focus()
+    for (let versuch = 0; versuch < 8 && (await weiterKnopf().isVisible()); versuch += 1) await fenster.keyboard.press('Enter')
+    await expect(weiterKnopf()).toBeHidden()
+    await expect(editor().getByRole('tab', { selected: true })).toBeFocused()
+  })
+
+  test('„›" scrollt den angesprungenen Chip ganz aus dem Bereich unter dem Knopf', async () => {
+    await fensterbreite(fenster, 700, 700)
+    await editor().getByRole('tab').first().click()
+    await reiterListe().evaluate((knoten) => {
+      knoten.scrollLeft = 0
+    })
+    await weiterKnopf().click()
+    const knopfBox = await weiterKnopf().boundingBox()
+    if (knopfBox === null) throw new Error('„›" fehlt')
+    // Kein Chip ragt nach dem Klick unter den Knopf: jeder Chip endet links vom Knopf oder liegt ganz rechts davon.
+    const chips = await editor().getByRole('tab').evaluateAll((knoten) => knoten.map((k) => k.getBoundingClientRect()).map((r) => ({ links: r.left, rechts: r.right })))
+    for (const chip of chips) expect(chip.links < knopfBox.x && chip.rechts > knopfBox.x).toBe(false)
+  })
 })
