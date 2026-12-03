@@ -144,6 +144,19 @@ export function loeschen(tx: Tx, id: string): void {
   })
 }
 
+/**
+ * Macht eine Person zum Platzhalter (V-130-14-grund): `ist_platzhalter = 1`; `platzhalter_grund` wird nur
+ * gesetzt, solange die Person noch kein Platzhalter war - der Grund eines bestehenden Platzhalters bleibt.
+ */
+export function platzhalterSetzen(tx: Tx, personId: string, grund: string): void {
+  tx.prepare(
+    `UPDATE person
+     SET platzhalter_grund = CASE WHEN ist_platzhalter = 0 THEN @grund ELSE platzhalter_grund END,
+         ist_platzhalter = 1
+     WHERE id = @personId`,
+  ).run({ personId, grund })
+}
+
 /** Liest eine `person`-Zeile (Spalten explizit, CLAUDE.md §6). `undefined`, wenn `id` nicht existiert. */
 export function lesen(tx: Tx, id: string): PersonZeile | undefined {
   return tx

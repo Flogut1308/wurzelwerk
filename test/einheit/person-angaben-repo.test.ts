@@ -171,8 +171,20 @@ function personenAbzug(db: Db, personId: string, namenFormIds: readonly string[]
     .all()
     .filter((zeile) => subjekte.includes(zeile.subjekt_id))
   teile.push(['aussage', alle])
-  teile.push(['feld_wert', db.prepare<[], unknown>('SELECT id, subjekt_typ, subjekt_id FROM feld_wert ORDER BY id').all()])
-  teile.push(['medium_zuordnung', db.prepare<[], unknown>('SELECT medium_id, subjekt_typ, subjekt_id FROM medium_zuordnung ORDER BY medium_id, subjekt_id').all()])
+  teile.push([
+    'feld_wert',
+    db
+      .prepare<[], { readonly id: string; readonly subjekt_id: string }>('SELECT id, subjekt_typ, subjekt_id FROM feld_wert ORDER BY id')
+      .all()
+      .filter((zeile) => subjekte.includes(zeile.subjekt_id)),
+  ])
+  teile.push([
+    'medium_zuordnung',
+    db
+      .prepare<[], { readonly subjekt_id: string }>('SELECT medium_id, subjekt_typ, subjekt_id FROM medium_zuordnung ORDER BY medium_id, subjekt_id')
+      .all()
+      .filter((zeile) => subjekte.includes(zeile.subjekt_id)),
+  ])
   return JSON.stringify(teile)
 }
 
