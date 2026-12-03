@@ -275,7 +275,8 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
           offen
           breite="schmal"
           beiSchliessen={schliessen}
-          fokusNachSchliessen={() => document.getElementById(editorFeldId(idPraefix, 'eltern'))}
+          // Hängt der Auslöser nach dem Trennen nicht mehr im Dokument, auf den Abschnitt der getrennten Verbindung.
+          fokusNachSchliessen={() => document.getElementById(editorFeldId(idPraefix, trennen.art === 'partnerschaft' ? 'kinder' : 'eltern'))}
           fussaktionen={
             <>
               <Schaltflaeche variante="sekundaer" aufKlick={schliessen}>
