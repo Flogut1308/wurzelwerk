@@ -11,7 +11,12 @@ vi.mock('../../src/main/protokoll/logger', () => ({
 }))
 vi.mock('../../src/main/ipc/ereignisse', () => ({ sendeEreignis: vi.fn() }))
 
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { migrieren } from '../../src/main/datenbank/migration/laeufer'
+import { oeffnen } from '../../src/main/datenbank/verbindung'
 import { fuehreAus } from '../../src/main/befehle/bus'
 import { importAusfuehren } from '../../src/main/befehle/import-ausfuehren'
 import { journalAn, journalAus } from '../../src/main/journal/kontext'
@@ -214,6 +219,8 @@ describe('person.mitAngabenLoeschen', () => {
     }
   })
 
+  // Hinweis: keine Import-Fixture enthält eine Person ohne Kante (alle haben Elternschaft/Partnerschaft/
+  // geteiltes Ereignis); der Löschfall „nur eigenes Ereignis" ist darum über Befehls-Personen abgedeckt.
   it('Person mit nur eigenem Geburtsereignis (über Befehle angelegt) ist löschbar; Kennung wird nicht neu vergeben', () => {
     const db = neueTestDatenbank()
     try {
@@ -285,6 +292,61 @@ describe('person.zumPlatzhalter', () => {
       expect(personZeile(db, karl)?.ist_platzhalter).toBe(1)
       undo(db)
       expect(kanonischerAbzug(db)).toBe(vorher)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('Erna/Walter-Import: Gesundheitsdaten fallen weg (M-08), Interview, Quelle und Medium bleiben, Undo bitgleich', () => {
+    // Dateidatenbank im Temp-Ordner: der Import kopiert Medien neben die Datenbank (nicht ins Arbeitsverzeichnis).
+    const ordner = mkdtempSync(join(tmpdir(), 'wurzelwerk-u14d-'))
+    const db = oeffnen(join(ordner, 'baum.sqlite'))
+    migrieren(db)
+    try {
+      const pfad = fileURLToPath(new URL('../../fixtures/import/v1/gueltig/eigenstaendig/import-erna-und-walter-wruck.json', import.meta.url))
+      expect(importAusfuehren(db, { pfad }).importGesperrt).toBe(false)
+      const walter = db.prepare<[], { readonly person_id: string }>("SELECT person_id FROM person_flach WHERE anzeigename LIKE '%Walter%'").get()?.person_id
+      expect(walter).toBeDefined()
+      if (walter === undefined) return
+      const eins = (sql: string): number => zaehle(db, sql)
+      expect(eins('SELECT COUNT(*) AS anzahl FROM diagnose')).toBe(2)
+      expect(eins('SELECT COUNT(*) AS anzahl FROM risikofaktor')).toBe(2)
+      const gesundheitsAussagen =
+        "SELECT COUNT(*) AS anzahl FROM aussage WHERE subjekt_typ IN ('diagnose','risikofaktor')"
+      expect(eins(gesundheitsAussagen)).toBeGreaterThan(0)
+      const vorher = kanonischerAbzug(db)
+      fuehreAus(db, 'person.zumPlatzhalter', { id: walter })
+      expect(eins('SELECT COUNT(*) AS anzahl FROM diagnose')).toBe(0)
+      expect(eins('SELECT COUNT(*) AS anzahl FROM risikofaktor')).toBe(0)
+      expect(eins(gesundheitsAussagen)).toBe(0)
+      expect(anzahlWo(db, 'name_form', 'person_id', walter)).toBe(0)
+      expect(anzahlWo(db, 'ereignis', 'typ', 'tod')).toBe(0) // eigenes Ereignis (nur Walter beteiligt) ist eine Angabe
+      // V-130-14-bleibt: Quelle (Interview, Informantin Erna), Interview-Sitzung und Medium bleiben; Kante bleibt.
+      expect(eins('SELECT COUNT(*) AS anzahl FROM quelle')).toBe(1)
+      expect(eins('SELECT COUNT(*) AS anzahl FROM interview_sitzung')).toBe(1)
+      expect(eins('SELECT COUNT(*) AS anzahl FROM medium')).toBe(1)
+      expect(anzahlWo(db, 'elternschaft', 'elternteil_id', walter)).toBe(1)
+      expect(personZeile(db, walter)?.ist_platzhalter).toBe(1)
+      undo(db)
+      expect(kanonischerAbzug(db)).toBe(vorher)
+      erwarteAbgeleitetWieNeuaufbau(db)
+    } finally {
+      db.close()
+      rmSync(ordner, { recursive: true, force: true })
+    }
+  })
+
+  it('Platzhalter mit Restangaben, aber ohne Notiz/Unsicherheit: geaendert_am wird gesetzt', () => {
+    const db = szenarioDb()
+    try {
+      ohneJournal(db, () => {
+        db.prepare("UPDATE person SET ist_platzhalter = 1, platzhalter_grund = 'unbekannt', notiz = NULL, unsicherheit = NULL, geaendert_am = 1 WHERE id = @id").run({ id: A })
+      })
+      expect(anzahlWo(db, 'name_form', 'person_id', A)).toBe(3)
+      fuehreAus(db, 'person.zumPlatzhalter', { id: A })
+      expect(anzahlWo(db, 'name_form', 'person_id', A)).toBe(0)
+      const zeile = db.prepare<{ readonly id: string }, { readonly geaendert_am: number }>('SELECT geaendert_am FROM person WHERE id = @id').get({ id: A })
+      expect(zeile?.geaendert_am).toBeGreaterThan(1)
     } finally {
       db.close()
     }
