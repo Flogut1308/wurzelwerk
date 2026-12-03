@@ -1,6 +1,6 @@
 // AP-1.30 Sammel-PR (U-130-12-sammel 12a): `elternLaden`/`kinderLaden`/`partnerLaden` in
 // `abfrage:person.detail` hatten kein ORDER BY; die Reihenfolge hing vom SQLite-Plan ab. Jetzt:
-// Kinder nach Geburts-Sortierschlüssel (NULL zuletzt), dann Kanten-id; Eltern und Partner nach Kanten-id
+// Kinder nach Geburts-Sortierschlüssel (`person_flach.geburt_sort_von`, NULL zuletzt), dann Kanten-id; Eltern und Partner nach Kanten-id
 // bzw. (Partner) `reihenfolge`, Beginn, id. Die Tests legen die Kanten so an, dass die Einfügereihenfolge
 // von der erwarteten Reihenfolge abweicht.
 import { describe, expect, it, vi } from 'vitest'
@@ -27,10 +27,11 @@ function mitDb(fn: (db: Db) => void): void {
 }
 
 function geburt(db: Db, personId: string, jahr: string): void {
-  fuehreAus(db, 'ereignis.anlegen', {
-    typ: 'geburt',
+  fuehreAus(db, 'aussage.anlegen', {
+    subjektTyp: 'person',
+    subjektId: personId,
+    praedikat: 'geburtsdatum',
     datum: { modifikator: 'exakt', praezision: 'jahr', wert1: jahr },
-    beteiligungen: [{ personId, rolle: 'kind' }],
     konfidenz: 3,
   })
 }

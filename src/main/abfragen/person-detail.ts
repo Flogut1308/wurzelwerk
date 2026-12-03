@@ -873,7 +873,8 @@ function elternLaden(db: Database.Database, personId: string): readonly ElternZe
               p.geschlecht AS geschlecht, el.id AS kante_id, el.notiz AS kante_notiz
        FROM elternschaft el
        JOIN person p ON p.id = el.elternteil_id
-       WHERE el.kind_id = @personId`,
+       WHERE el.kind_id = @personId
+       ORDER BY el.id`,
     )
     .all({ personId })
 }
@@ -887,7 +888,9 @@ function kinderLaden(db: Database.Database, personId: string): readonly ElternKi
               p.geschlecht AS geschlecht, el.id AS kante_id, el.notiz AS kante_notiz
        FROM elternschaft el
        JOIN person p ON p.id = el.kind_id
-       WHERE el.elternteil_id = @personId`,
+       LEFT JOIN person_flach pf ON pf.person_id = el.kind_id
+       WHERE el.elternteil_id = @personId
+       ORDER BY pf.geburt_sort_von IS NULL, pf.geburt_sort_von, el.id`,
     )
     .all({ personId })
 }
@@ -903,7 +906,8 @@ function partnerLaden(db: Database.Database, personId: string): readonly ElternK
        JOIN partnerschaft_person pp2 ON pp2.partnerschaft_id = pp1.partnerschaft_id AND pp2.person_id <> pp1.person_id
        JOIN partnerschaft part ON part.id = pp1.partnerschaft_id
        JOIN person p ON p.id = pp2.person_id
-       WHERE pp1.person_id = @personId`,
+       WHERE pp1.person_id = @personId
+       ORDER BY part.reihenfolge IS NULL, part.reihenfolge, part.beginn_sort_von IS NULL, part.beginn_sort_von, part.id`,
     )
     .all({ personId })
 }
