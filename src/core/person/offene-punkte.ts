@@ -18,8 +18,8 @@ import { REITER, type ReiterId } from './reiter'
 /** Felder der Bearbeitungsansicht, an denen ein offener Punkt hängen kann (Vorgaben §5.5 `field`).
  * Bewusst ≠ `BelegFeld` (`aussage_zitat.feld`, belegtes Attribut): das hier ist ein Sprungziel im
  * Editor. Obermenge von `FeldwarnungFeld` (erzwungen in `widerspruchVorhanden`: eine Feldwarnung wird als `Ziel` mit `EditorFeld` weitergereicht). Reihenfolge = Reihenfolge im Editor,
- * sie bestimmt die Sortierung der Widerspruchspunkte. */
-export const EDITOR_FELDER = ['geburtsdatum', 'geburtsort', 'todesdatum', 'todesort', 'ereignisse', 'angaben', 'eltern', 'kinder', 'portraet'] as const
+ * sie bestimmt die Sortierung der Widerspruchspunkte (`kurzbeschreibung` steht in der Hauptname-Gruppe des Reiters „Person" vor Geburt/Tod). */
+export const EDITOR_FELDER = ['kurzbeschreibung', 'geburtsdatum', 'geburtsort', 'todesdatum', 'todesort', 'ereignisse', 'angaben', 'eltern', 'kinder', 'portraet'] as const
 
 export type EditorFeld = (typeof EDITOR_FELDER)[number]
 
@@ -108,11 +108,12 @@ interface Ziel {
   readonly feld: EditorFeld
 }
 
-/** Sprungziel eines widersprüchlichen Prädikats. Geburt/Tod liegen im Reiter „Person" (Vorgaben
- * §3.1 Gruppen Geburt/Tod); jedes andere Prädikat (Beruf, Wohnort, freie Prädikate — offene Menge,
+/** Sprungziel eines widersprüchlichen Prädikats. Geburt/Tod und die Kurzbeschreibung liegen im Reiter „Person" (Vorgaben
+ * §3.1 Gruppen Hauptname, Geburt/Tod); jedes andere Prädikat (Beruf, Wohnort, freie Prädikate — offene Menge,
  * 0002_kern.sql E-6) zeigt auf die übrigen Angaben im Reiter „Leben" (Gestaltungsfüllung §14). */
 export function widerspruchZielFuer(praedikat: string): Ziel {
   switch (praedikat) {
+    case 'kurzbeschreibung':
     case 'geburtsdatum':
     case 'geburtsort':
     case 'todesdatum':
