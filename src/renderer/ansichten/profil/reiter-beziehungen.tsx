@@ -231,7 +231,7 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
             <ul className="wz-reiter-beziehungen__liste">{ansicht.kinderOhne.map((kind) => kantenZeile(kind, null))}</ul>
             {ansicht.kinderOhneHinweise.map((hinweis) => (
               <p key={hinweis.personId} className="wz-reiter-beziehungen__hinweis">
-                {t('reiter_beziehungen_kind_ohne_hinweis', { name: hinweis.anzeigename === '' ? tAllgemein('person_ohne_namen') : hinweis.anzeigename })}
+                {t('reiter_beziehungen_kind_ohne_hinweis', { name: personennameText({ anzeigename: hinweis.anzeigename }, tAllgemein) })}
               </p>
             ))}
           </div>

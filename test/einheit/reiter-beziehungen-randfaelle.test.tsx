@@ -3,7 +3,7 @@
 // AP-1.30 Sammel-PR (docs/80 §33 U-130-12-sammel 12j, 12g, 12h, 12d, 12e, 12m): Randfälle des Reiters
 // „Beziehungen". Eigene Datei mit einem steuerbaren Hook-Mock (Zustand je Hook: Fehler, `variables`,
 // Erfolgs-Verhalten), damit Fehler- und Wartezustände prüfbar sind.
-import { act, useState } from 'react'
+import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../src/renderer/i18n/einrichten'
@@ -78,18 +78,6 @@ function beziehung(ueberschreibung: Partial<PersonDetailBeziehung> & Pick<Person
     geschlecht: null,
     ...ueberschreibung,
   }
-}
-
-function knopf(name: string): HTMLButtonElement {
-  const treffer = Array.from(document.querySelectorAll('button')).find((kandidat) => (kandidat.getAttribute('aria-label') ?? kandidat.textContent) === name)
-  if (treffer === undefined) throw new Error(`Knopf fehlt: ${name}`)
-  return treffer
-}
-
-function klicken(element: HTMLElement): void {
-  act(() => {
-    element.click()
-  })
 }
 
 describe('ReiterBeziehungen — Randfälle (Sammel-PR)', () => {
