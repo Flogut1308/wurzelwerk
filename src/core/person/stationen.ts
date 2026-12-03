@@ -99,7 +99,8 @@ const UNSCHARF: readonly Modifikator[] = ['etwa', 'geschaetzt', 'berechnet', 'zw
 
 export function zeitspur(intervall: ZeitIntervall, achse: Lebensachse): Zeitspur {
   const laenge = achse.bis - achse.von
-  const anteil = (jdn: number): number => Math.min(1, Math.max(0, (jdn - achse.von) / laenge))
+  // Länge 0 (von = bis) kommt aus `lebensachse` nie, aber der Typ erlaubt sie: dann Anteil 0 statt NaN.
+  const anteil = (jdn: number): number => (laenge > 0 ? Math.min(1, Math.max(0, (jdn - achse.von) / laenge)) : 0)
   const offenAnfang = intervall.modifikator === 'vor'
   const offenEnde = intervall.modifikator === 'nach'
   const anfang = offenAnfang ? 0 : anteil(intervall.sortVon)
