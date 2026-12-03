@@ -1788,6 +1788,10 @@ export interface Zustand {
   uebernahmeFormen: NameInfo[]
   elternschaften: ElternschaftInfo[]
   partnerschaften: PartnerschaftInfo[]
+  /** AP-1.30 PR 14P: Assoziationen und Merge-Protokolle erzeugt kein Befehl; nur Tests, die sie als Altbestand
+   * einspielen (`entfernen-angaben.test.ts`), tragen sie hier ein — für `kantenImModell()` und `personIstGebunden()`. */
+  assoziationen: { readonly personAId: string; readonly personBId: string }[]
+  mergeProtokolle: { readonly zielPersonId: string; readonly quellPersonId: string }[]
   ereignisse: EreignisInfo[]
   beteiligungen: BeteiligungInfo[]
   aussagen: AussageInfo[]
@@ -1824,6 +1828,8 @@ export function neuerZustand(): Zustand {
     uebernahmeFormen: [],
     elternschaften: [],
     partnerschaften: [],
+    assoziationen: [],
+    mergeProtokolle: [],
     ereignisse: [],
     beteiligungen: [],
     aussagen: [],
@@ -1909,7 +1915,11 @@ function personIstGebunden(zustand: Zustand, personId: string): boolean {
   const inElternschaft = zustand.elternschaften.some((e) => e.elternteilId === personId || e.kindId === personId)
   const inPartnerschaft = zustand.partnerschaften.some((p) => p.personIds.includes(personId))
   const inEreignis = zustand.ereignisse.some((e) => e.personIds.includes(personId))
-  return inElternschaft || inPartnerschaft || inEreignis
+  // AP-1.30 PR 14P: Altbestand eines Tests (s. `Zustand.assoziationen`), ebenfalls `ON DELETE RESTRICT`.
+  const inAltbestand =
+    zustand.assoziationen.some((a) => a.personAId === personId || a.personBId === personId) ||
+    zustand.mergeProtokolle.some((m) => m.zielPersonId === personId || m.quellPersonId === personId)
+  return inElternschaft || inPartnerschaft || inEreignis || inAltbestand
 }
 
 interface AussageIdZeile {

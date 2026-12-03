@@ -10,7 +10,8 @@
 // `entfernenArt()` (`src/core/person/entfernen.ts`, dieselbe reine Kernregel, die UI und Handler benutzen)
 // entscheidet. Der Handler prüft dieselbe Regel gegen `kantenZaehlen()` (SQL) — weichen Modell und Datenbank
 // ab, lehnt er mit `KONFLIKT_*` ab und der Generator wirft (der Befehl gilt als gültig gewählt). Assoziation
-// und Merge-Protokoll erzeugt kein Befehl; sie bleiben im Modell 0.
+// und Merge-Protokoll erzeugt kein Befehl; das Modell führt sie trotzdem (`assoziationen`/`mergeProtokolle`),
+// gefüllt nur von Tests, die sie als Altbestand einspielen (`entfernen-angaben.test.ts`) — sonst leer.
 //
 // WEGE (eine Aktion `entfernen`, der Weg ist Teil der Aktion):
 // - `passend`: eine lebende Person, der Befehl nach `entfernenArt()`.
@@ -82,6 +83,8 @@ export interface EntfernenZustand {
   uebernahmeFormen: PersonBezug[]
   readonly elternschaften: readonly { readonly elternteilId: string; readonly kindId: string }[]
   readonly partnerschaften: readonly { readonly personIds: readonly string[] }[]
+  readonly assoziationen: readonly { readonly personAId: string; readonly personBId: string }[]
+  readonly mergeProtokolle: readonly { readonly zielPersonId: string; readonly quellPersonId: string }[]
   ereignisse: { readonly id: string; readonly personIds: readonly string[] }[]
   beteiligungen: { readonly id: string; readonly ereignisId: string; readonly personId: string }[]
   aussagen: { readonly id: string; readonly subjektTyp: AussageSubjekt; readonly subjektId: string; readonly istExistenz: boolean }[]
@@ -108,15 +111,15 @@ export function entfernenAktionArbitrary(): fc.Arbitrary<AktionEntfernen> {
     .map((r): AktionEntfernen => ({ art: 'entfernen', ...r }))
 }
 
-/** Kanten der Person im MODELL (V-130-14-kante): Assoziation und Merge-Protokoll erzeugt kein Befehl (0); eine
- * geteilte Beteiligung ist ein Ereignis, an dem die Person und mindestens eine ANDERE Person beteiligt sind. */
+/** Kanten der Person im MODELL (V-130-14-kante): Assoziation und Merge-Protokoll erzeugt kein Befehl (nur als
+ * Altbestand eines Tests im Modell); eine geteilte Beteiligung ist ein Ereignis, an dem die Person und mindestens eine ANDERE Person beteiligt sind. */
 export function kantenImModell(zustand: EntfernenZustand, personId: string): KantenZaehlung {
   return {
     elternschaftAlsElternteil: zustand.elternschaften.filter((e) => e.elternteilId === personId).length,
     elternschaftAlsKind: zustand.elternschaften.filter((e) => e.kindId === personId).length,
     partnerschaften: zustand.partnerschaften.filter((p) => p.personIds.includes(personId)).length,
-    assoziationen: 0,
-    mergeProtokolle: 0,
+    assoziationen: zustand.assoziationen.filter((a) => a.personAId === personId || a.personBId === personId).length,
+    mergeProtokolle: zustand.mergeProtokolle.filter((m) => m.zielPersonId === personId || m.quellPersonId === personId).length,
     geteilteBeteiligungen: zustand.ereignisse.filter((e) => e.personIds.includes(personId) && e.personIds.some((p) => p !== personId)).length,
   }
 }
@@ -330,7 +333,8 @@ export function entfernenAusfuehren(db: Tx, zustand: EntfernenZustand, aktion: A
   if (vorher.eigene > 0) zweige.push('entfernen.platzhalter.eigenesEreignis')
   if (vorher.istPlatzhalter === 1) zweige.push('entfernen.platzhalter.warPlatzhalter')
   const nurGeteilt =
-    kanten.geteilteBeteiligungen > 0 && kanten.elternschaftAlsElternteil + kanten.elternschaftAlsKind + kanten.partnerschaften === 0
+    kanten.geteilteBeteiligungen > 0 &&
+    kanten.elternschaftAlsElternteil + kanten.elternschaftAlsKind + kanten.partnerschaften + kanten.assoziationen + kanten.mergeProtokolle === 0
   if (nurGeteilt) zweige.push('entfernen.platzhalter.nurGeteiltesEreignis')
   zustandNachziehen(zustand, personId, formIdsVorher, false)
   zustand.entfernung = { personId, befehl: 'person.zumPlatzhalter' }

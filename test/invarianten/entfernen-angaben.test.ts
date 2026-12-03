@@ -24,7 +24,10 @@
 // erzeugt kein Befehl des Generators. Vor jeder zweiten Entfernen-Aktion spielt der Test darum für JEDE lebende
 // Person ein Paket solcher Zeilen ein (Journal aus, wie ein Altbestand aus dem Import) — samt Kontrollzeilen, die
 // bleiben müssen (Feldwert an einer Partnerschaft, Bildzuordnung an einer Elternschaft und an einem geteilten
-// Ereignis). Jede zweite Entfernen-Aktion bleibt ohne Paket, damit der No-op-Weg (Platzhalter ohne Restangaben)
+// Ereignis, Informant einer Interview-Sitzung). Dazu je Paketrunde eine `assoziation` und ein `merge_protokoll`
+// zwischen Personen ohne Kanten (Richtung a/b bzw. Ziel/Quelle je Runde gewechselt), damit die Kantenmenge alle sechs
+// Kantenarten aus V-130-14-kante enthält — eingetragen auch ins Generatormodell (`zustand.assoziationen`/
+// `mergeProtokolle`), das danach `zumPlatzhalter` wählt. Jede zweite Entfernen-Aktion bleibt ohne Paket, damit der No-op-Weg (Platzhalter ohne Restangaben)
 // erreichbar bleibt. Befehlsfolgen: `_befehlsfolge-generator.ts` mit `mitEntfernen: true` (`_befehlsfolge-entfernen.ts`).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import fc from 'fast-check'
@@ -45,7 +48,9 @@ import { redo, undo } from '../../src/main/journal/undo'
 import { frischeMigrierteDatenbank } from './_frische-datenbank'
 import { kanonischerAbzug } from './_kanonischer-abzug'
 import { txFingerabdruck } from './_befehlsfolge-beleg'
-import { aktionAusfuehren, befehlsfolgeArbitrary, neuerZustand } from './_befehlsfolge-generator'
+import { aktionAusfuehren, befehlsfolgeArbitrary, neuerZustand, type Zustand } from './_befehlsfolge-generator'
+import { kantenImModell } from './_befehlsfolge-entfernen'
+import { entfernenArt } from '../../src/core/person/entfernen'
 
 type Db = ReturnType<typeof oeffnen>
 type Wert = string | number | null | bigint | Buffer
@@ -72,6 +77,7 @@ const TABELLEN = [
   'persona',
   'aufgabe',
   'quelle',
+  'interview_sitzung',
   'elternschaft',
   'partnerschaft',
   'partnerschaft_person',
@@ -189,7 +195,7 @@ function erwarteteAenderung(tabelle: Tabelle, vorher: Zeile, personId: string, p
   if (!platzhalter && tabelle === 'aufgabe' && vorher.person_id === personId) {
     return { ...vorher, person_id: null }
   }
-  if (!platzhalter && tabelle === 'quelle' && vorher.informant_person_id === personId) {
+  if (!platzhalter && (tabelle === 'quelle' || tabelle === 'interview_sitzung') && vorher.informant_person_id === personId) {
     return { ...vorher, informant_person_id: null }
   }
   return undefined
@@ -309,6 +315,8 @@ interface Vorstufe {
   readonly feldDefinitionId: string
   readonly quelleId: string
   readonly zitatId: string
+  /** Transaktion für `merge_protokoll.transaktion_id` — `verworfen`, nicht rücknehmbar, `lfd` −1 (nie Undo-Ziel). */
+  readonly transaktionId: string
 }
 
 function einfuegen(db: Db, sql: string, p: Readonly<Record<string, string | number>>): void {
@@ -316,12 +324,18 @@ function einfuegen(db: Db, sql: string, p: Readonly<Record<string, string | numb
 }
 
 /** Spielt für jede lebende Person ein Paket aus Angaben UND Kontrollzeilen ein (Journal aus, s. Modul-Kommentar). */
-function altbestandEinspielen(db: Db, personIds: readonly string[], vorstufe: Vorstufe | undefined): Vorstufe {
+function altbestandEinspielen(db: Db, zustand: Zustand, runde: number, vorstufe: Vorstufe | undefined): Vorstufe {
+  const personIds = zustand.personIds
   let ergebnis = vorstufe
   db.transaction(() => {
     journalAus(db, 'Test: Altbestand für das Entfernen-Orakel (entfernen-angaben.test.ts)')
     if (ergebnis === undefined) {
-      ergebnis = { feldDefinitionId: uuidv7(), quelleId: uuidv7(), zitatId: uuidv7() }
+      ergebnis = { feldDefinitionId: uuidv7(), quelleId: uuidv7(), zitatId: uuidv7(), transaktionId: uuidv7() }
+      einfuegen(
+        db,
+        "INSERT INTO transaktion (id, zeitpunkt, art, lfd, status, rueckgaengig_moeglich) VALUES (@id, 0, 'merge', -1, 'verworfen', 0)",
+        { id: ergebnis.transaktionId },
+      )
       einfuegen(db, 'INSERT INTO feld_definition (id, schluessel) VALUES (@id, @s)', { id: ergebnis.feldDefinitionId, s: `entfernen-${ergebnis.feldDefinitionId}` })
       einfuegen(db, "INSERT INTO quelle (id, typ) VALUES (@id, 'kirchenbuch')", { id: ergebnis.quelleId })
       einfuegen(db, 'INSERT INTO zitat (id, quelle_id) VALUES (@id, @q)', { id: ergebnis.zitatId, q: ergebnis.quelleId })
@@ -353,6 +367,7 @@ function altbestandEinspielen(db: Db, personIds: readonly string[], vorstufe: Vo
       })
       einfuegen(db, 'INSERT INTO aufgabe (id, person_id) VALUES (@id, @p)', { id: uuidv7(), p })
       einfuegen(db, "INSERT INTO quelle (id, typ, informant_person_id) VALUES (@id, 'kirchenbuch', @p)", { id: uuidv7(), p })
+      einfuegen(db, 'INSERT INTO interview_sitzung (id, informant_person_id) VALUES (@id, @p)', { id: uuidv7(), p })
       einfuegen(db, "UPDATE person SET unsicherheit = 'altbestand' WHERE id = @p", { p })
       for (const n of ids('SELECT id FROM name_form WHERE person_id = @p', p)) {
         einfuegen(db, "INSERT INTO medium_zuordnung (medium_id, subjekt_typ, subjekt_id) VALUES (@m, 'name', @n)", { m: mediumId, n })
@@ -370,6 +385,32 @@ function altbestandEinspielen(db: Db, personIds: readonly string[], vorstufe: Vo
         einfuegen(db, "INSERT INTO medium_zuordnung (medium_id, subjekt_typ, subjekt_id) VALUES (@m, 'elternschaft', @s) ON CONFLICT DO NOTHING", { m: mediumId, s: el })
       }
     }
+    // Kanten ohne Befehl (V-130-14-kante): zwischen Personen, die noch keine Kante haben, damit sie deren einzige
+    // sind; Richtung je Runde gewechselt. Ins Modell eingetragen, sonst wählte der Generator `mitAngabenLoeschen`.
+    const ohneKante = personIds.filter((id) => entfernenArt(kantenImModell(zustand, id)) === 'loeschen')
+    // Runde 1, 5, … : Assoziation am ersten Paar, Merge-Protokoll am zweiten; Runde 3, 7, … umgekehrt und mit
+    // umgekehrter Reihenfolge der Kandidaten (Richtung a/b bzw. Ziel/Quelle wechselt).
+    const vorwaerts = runde % 4 === 1
+    const [k0, k1, k2, k3] = vorwaerts ? ohneKante : [...ohneKante].reverse()
+    const assoziationAnlegen = (a: string, b: string): void => {
+      einfuegen(db, "INSERT INTO assoziation (id, person_a_id, person_b_id, art) VALUES (@id, @a, @b, 'pate')", { id: uuidv7(), a, b })
+      zustand.assoziationen.push({ personAId: a, personBId: b })
+    }
+    const mergeAnlegen = (z: string, q: string): void => {
+      einfuegen(db, 'INSERT INTO merge_protokoll (id, transaktion_id, ziel_person_id, quell_person_id) VALUES (@id, @t, @z, @q)', {
+        id: uuidv7(),
+        t: v.transaktionId,
+        z,
+        q,
+      })
+      zustand.mergeProtokolle.push({ zielPersonId: z, quellPersonId: q })
+    }
+    if (k0 !== undefined && k1 !== undefined) {
+      ;(vorwaerts ? assoziationAnlegen : mergeAnlegen)(k0, k1)
+    }
+    if (k2 !== undefined && k3 !== undefined) {
+      ;(vorwaerts ? mergeAnlegen : assoziationAnlegen)(k2, k3)
+    }
     journalAn(db)
   })()
   if (ergebnis === undefined) {
@@ -385,17 +426,23 @@ type Zaehlschluessel =
   | 'e2.loeschen'
   | 'e2.loeschen.mitAltbestand'
   | 'e3.kontrollzeilen'
+  | 'e1.platzhalter.nurAssoziation'
+  | 'e1.platzhalter.nurMergeProtokoll'
+  | 'e2.loeschen.informant'
   | 'e4.undoRedo'
 
 /** Gemessen mit `{ seed: SEED, numRuns: LAEUFE }` (AP-1.30 PR 14P); Mindesttreffer je die Hälfte (ADR-009-Nachtrag). */
 const MESSWERTE: readonly (readonly [Zaehlschluessel, number])[] = [
-  ['e1.platzhalter', 215],
-  ['e1.platzhalter.mitAltbestand', 180],
-  ['e1.platzhalter.noop', 24],
-  ['e2.loeschen', 211],
-  ['e2.loeschen.mitAltbestand', 204],
+  ['e1.platzhalter', 342],
+  ['e1.platzhalter.mitAltbestand', 284],
+  ['e1.platzhalter.noop', 40],
+  ['e1.platzhalter.nurAssoziation', 82],
+  ['e1.platzhalter.nurMergeProtokoll', 9],
+  ['e2.loeschen', 128],
+  ['e2.loeschen.mitAltbestand', 123],
+  ['e2.loeschen.informant', 123],
   ['e3.kontrollzeilen', 156],
-  ['e4.undoRedo', 402],
+  ['e4.undoRedo', 430],
 ]
 
 describe('Invariante: Entfernen einer Person löscht genau ihre Angaben und lässt Kanten stehen (V-130-14-angaben/-vollstaendig)', () => {
@@ -426,7 +473,7 @@ describe('Invariante: Entfernen einer Person löscht genau ihre Angaben und läs
             runde += 1
             const mitAltbestand = runde % 2 === 1
             if (mitAltbestand && zustand.personIds.length > 0) {
-              vorstufe = altbestandEinspielen(db, zustand.personIds, vorstufe)
+              vorstufe = altbestandEinspielen(db, zustand, runde, vorstufe)
             }
             // Stand vor dem Befehl — nach einem Vorlauf (`zwischenSchritt`) neu gezogen.
             let vorher = standLesen(db)
@@ -462,12 +509,23 @@ describe('Invariante: Entfernen einer Person löscht genau ihre Angaben und läs
             if (platzhalter) {
               expect(angabenNachher(db, personId), 'E1: Angabenmenge leer').toBe(0)
               zaehle('e1.platzhalter')
+              const kanten = kantenImModell(zustand, personId)
+              const sonst = kanten.elternschaftAlsElternteil + kanten.elternschaftAlsKind + kanten.partnerschaften + kanten.geteilteBeteiligungen
+              if (sonst === 0 && kanten.assoziationen > 0 && kanten.mergeProtokolle === 0) {
+                zaehle('e1.platzhalter.nurAssoziation')
+              }
+              if (sonst === 0 && kanten.mergeProtokolle > 0 && kanten.assoziationen === 0) {
+                zaehle('e1.platzhalter.nurMergeProtokoll')
+              }
               if (hatteAltbestand) {
                 zaehle('e1.platzhalter.mitAltbestand')
               }
             } else {
               expect(verwaistNachher(db, personId, angaben), 'E2: keine verwaisten Zeilen').toBe(0)
               zaehle('e2.loeschen')
+              if (werteVon(vorher, 'interview_sitzung').some((z) => z.informant_person_id === personId)) {
+                zaehle('e2.loeschen.informant')
+              }
               if (hatteAltbestand) {
                 zaehle('e2.loeschen.mitAltbestand')
               }
