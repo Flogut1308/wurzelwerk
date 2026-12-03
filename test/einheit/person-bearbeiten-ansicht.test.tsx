@@ -248,7 +248,9 @@ describe('PersonBearbeitenAnsicht — eigene Ansicht mit acht Reitern (AP-1.30 P
     expect(inhalt()?.textContent).toContain('Noch keine Lebensstationen erfasst.')
 
     act(() => reiter(editor, 'Verwaltung').click())
-    expect(inhalt()?.textContent).toContain('kommt in einem späteren Schritt')
+    // AP-1.30 PR 14f: „Verwaltung" trägt jetzt Inhalt (Kennung, Herkunft, Verlauf, Löschen) statt des Leerzustands.
+    expect(inhalt()?.textContent).toContain('P-0142')
+    expect(inhalt()?.textContent).toContain('Person löschen')
   })
 
   it('Reiterwechsel speichert: getippte Notiz wird beim Aushängen des Reiters geschrieben, ohne auf den Debounce zu warten', () => {

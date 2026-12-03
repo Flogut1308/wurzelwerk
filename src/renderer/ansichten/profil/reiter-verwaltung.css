@@ -1,0 +1,83 @@
+/*
+ * Reiter „Verwaltung" (AP-1.30 PR 14f). Nur Tokens, beide Themen über `tokens.css`.
+ *
+ * Abweichung (CLAUDE.md §14, Design-Review V-130-14-design-review): der Entwurf hat für „Verwaltung" keinen
+ * Bildschirm. Der Reiter ist aus vorhandenen Bausteinen gebaut — Abschnitte mit Beschriftung (wie „Zustand" in
+ * der rechten Spalte), Text, Schaltfläche (gefährlich), Verlaufszeilen und der Bestätigungsdialog „Trennen".
+ */
+
+.wz-reiter-verwaltung {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wz-abstand-24);
+}
+
+.wz-reiter-verwaltung__titel {
+  margin: 0;
+}
+
+.wz-reiter-verwaltung__abschnitt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--wz-abstand-8);
+  padding-top: var(--wz-abstand-16);
+  border-top: 1px solid var(--wz-rahmen-fein);
+}
+
+.wz-reiter-verwaltung__abschnitt > * {
+  margin: 0;
+}
+
+.wz-reiter-verwaltung__liste,
+.wz-reiter-verwaltung__verlauf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wz-abstand-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wz-reiter-verwaltung__verlauf {
+  align-self: stretch;
+}
+
+.wz-reiter-verwaltung__verlauf-eintrag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--wz-abstand-12);
+  padding: var(--wz-abstand-8) var(--wz-abstand-12);
+  border: 1px solid var(--wz-rahmen-fein);
+  border-radius: var(--wz-radius-standard);
+  background: var(--wz-flaeche-erhoben);
+}
+
+.wz-reiter-verwaltung__zeit {
+  min-width: var(--wz-abstand-96);
+  color: var(--wz-text-sekundaer);
+  font: var(--wz-schrift-technisch);
+}
+
+.wz-reiter-verwaltung__verlauf-text {
+  color: var(--wz-text-primaer);
+  font: var(--wz-schrift-koerper-klein);
+}
+
+.wz-reiter-verwaltung__aktion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wz-abstand-12);
+}
+
+.wz-reiter-verwaltung__fehler {
+  margin: var(--wz-abstand-12) 0 0;
+  padding: var(--wz-abstand-8) var(--wz-abstand-12);
+  border: 1px solid var(--wz-status-fehler-rahmen);
+  border-radius: var(--wz-radius-klein);
+  background: var(--wz-status-fehler-flaeche);
+  color: var(--wz-status-fehler-text);
+  font: var(--wz-schrift-koerper-klein);
+}
