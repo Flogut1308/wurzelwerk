@@ -26,7 +26,7 @@ describe('entfernenArt', () => {
 
   it.each([
     ['elternschaft als Elternteil', { elternschaftAlsElternteil: 1 }],
-    ['elternschaft als Kind', { elternschaftAlsKind: 2 }],
+    ['elternschaft als Kind', { elternschaftAlsKind: 1 }],
     ['partnerschaft_person', { partnerschaften: 1 }],
     ['assoziation', { assoziationen: 1 }],
     ['merge_protokoll', { mergeProtokolle: 1 }],
