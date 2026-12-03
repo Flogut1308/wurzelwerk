@@ -6,8 +6,8 @@
 // Gelöscht wird (V-130-14-angaben): name_form/name_part; aussage (Subjekt Person, Namensform,
 // Diagnose, Risikofaktor, eigenes Ereignis; aussage_zitat per CASCADE); feld_wert (Subjekt Person,
 // eigenes Ereignis); diagnose, risikofaktor (M-08); negativbefund; medium_zuordnung (Subjekt Person,
-// Namensform, eigenes Ereignis), medium_region; eigene Ereignisse samt Beteiligung; person.notiz und
-// person.unsicherheit werden NULL. Alles andere (V-130-14-bleibt) bleibt unberührt.
+// Namensform, eigenes Ereignis), medium_region; eigene Ereignisse samt Beteiligung; persona.person_id
+// samt zuordnung_* sowie person.notiz und person.unsicherheit werden NULL. Alles andere (V-130-14-bleibt) bleibt unberührt.
 import type { KantenZaehlung } from '../../core/person/entfernen'
 import type { Tx } from './basis'
 import { mitHauptnameConstraintAus } from './name-form-repo'
@@ -80,7 +80,7 @@ export function eigeneEreignisIds(tx: Tx, personId: string): readonly string[] {
  * stehen. Die Reihenfolge ist wichtig: Aussagen, Feldwerte und Zuordnungen werden gelöscht, solange
  * ihre Subjekte (Namensformen, Diagnosen, Risikofaktoren, eigene Ereignisse) noch existieren.
  */
-export function angabenLoeschen(tx: Tx, personId: string): void {
+export function angabenLoeschen(tx: Tx, personId: string, geaendertAm: number): void {
   const eigene = eigeneEreignisIds(tx, personId)
   mitHauptnameConstraintAus(tx, () => {
     const p = { personId }
@@ -115,6 +115,14 @@ export function angabenLoeschen(tx: Tx, personId: string): void {
       'DELETE FROM name_part WHERE name_form_id IN (SELECT id FROM name_form WHERE person_id = @personId)',
     ).run(p)
     tx.prepare<PersonParameter>('DELETE FROM name_form WHERE person_id = @personId').run(p)
-    tx.prepare<PersonParameter>('UPDATE person SET notiz = NULL, unsicherheit = NULL WHERE id = @personId').run(p)
+    // V-130-14-persona: die Feststellung „Quellenfigur ist Person X" ist eine Angabe zur Identität.
+    // Die Persona (Quellenrohdaten) bleibt, ihre Zuordnung fällt weg.
+    tx.prepare<PersonParameter>(
+      `UPDATE persona SET person_id = NULL, zuordnung_konfidenz = NULL, zuordnung_begruendung = NULL, zuordnung_datum = NULL
+       WHERE person_id = @personId`,
+    ).run(p)
+    tx.prepare<PersonParameter & { readonly geaendertAm: number }>(
+      'UPDATE person SET notiz = NULL, unsicherheit = NULL, geaendert_am = @geaendertAm WHERE id = @personId',
+    ).run({ ...p, geaendertAm })
   })
 }

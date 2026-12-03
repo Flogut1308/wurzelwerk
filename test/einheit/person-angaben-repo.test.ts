@@ -244,9 +244,10 @@ function szenarioBauen(db: Db): { readonly nameA: string; readonly nameD: string
   ])
   aussageAnlegen(db, 'au-geteilt', 'ereignis', 'geteilt')
   feldWertAnlegen(db, 'fw-geteilt', 'ereignis', 'geteilt')
-  // Herkunft, Aufgabe, Persona
+  // Herkunft, Aufgabe und Persona (Persona-Zuordnung fällt weg, V-130-14-persona)
   db.exec("INSERT INTO import_lauf (id, datei, transaktion_id) VALUES ('il', 'x.json', 't1')")
   db.prepare("INSERT INTO import_herkunft (id, import_lauf_id, datensatz_id, datensatz_typ) VALUES ('ih', 'il', @a, 'person')").run({ a: A })
+  db.prepare("INSERT INTO persona (id, zitat_id, rohdaten_json, person_id, zuordnung_konfidenz, zuordnung_begruendung, zuordnung_datum) VALUES ('pe', 'z1', '{}', @a, 3, 'weil', '1900')").run({ a: A })
   db.prepare("INSERT INTO aufgabe (id, person_id) VALUES ('auf', @a)").run({ a: A })
   return { nameA, nameD }
 }
@@ -259,7 +260,7 @@ describe('angabenLoeschen', () => {
       const vorher = personenAbzug(db, D, ['nf-d'], ['eig-' + D])
       expect([...eigeneEreignisIds(db, A)]).toEqual(['eig-' + A])
 
-      angabenLoeschen(db, A)
+      angabenLoeschen(db, A, 77)
 
       const a = { a: A }
       for (const [tabelle, spalte] of [
@@ -303,6 +304,11 @@ describe('angabenLoeschen', () => {
       expect(anzahl(db, "SELECT COUNT(*) AS n FROM import_herkunft WHERE id = 'ih'")).toBe(1)
       expect(anzahl(db, "SELECT COUNT(*) AS n FROM aufgabe WHERE id = 'auf' AND person_id = @a", a)).toBe(1)
 
+      expect(db.prepare('SELECT id, rohdaten_json, person_id, zuordnung_konfidenz, zuordnung_begruendung, zuordnung_datum FROM persona').all()).toEqual([
+        { id: 'pe', rohdaten_json: '{}', person_id: null, zuordnung_konfidenz: null, zuordnung_begruendung: null, zuordnung_datum: null },
+      ])
+      expect(person?.geaendert_am).toBe(77)
+
       // unbeteiligte Person bitgleich
       expect(personenAbzug(db, D, ['nf-d'], ['eig-' + D])).toBe(vorher)
       expect(db.pragma('foreign_key_check')).toEqual([])
@@ -315,7 +321,7 @@ describe('angabenLoeschen', () => {
     const db = frischeDatenbankMitAbgeleitetemSchema()
     try {
       szenarioBauen(db)
-      angabenLoeschen(db, A)
+      angabenLoeschen(db, A, 77)
       const inkrementell = abgeleiteterAbzug(db, 'vocab')
       alleAbgeleitetenNeuAufbauen(db)
       expect(abgeleiteterAbzug(db, 'vocab')).toEqual(inkrementell)
@@ -329,7 +335,7 @@ describe('angabenLoeschen', () => {
     try {
       personAnlegen(db, A)
       expect(() => {
-        angabenLoeschen(db, A)
+        angabenLoeschen(db, A, 77)
       }).not.toThrow()
     } finally {
       db.close()
@@ -342,8 +348,8 @@ describe('platzhalterSetzen', () => {
     const db = frischeDatenbankMitAbgeleitetemSchema()
     try {
       personAnlegen(db, A)
-      platzhalterSetzen(db, A, 'nicht_identifiziert')
-      expect(lesen(db, A)).toMatchObject({ ist_platzhalter: 1, platzhalter_grund: 'nicht_identifiziert' })
+      platzhalterSetzen(db, A, 'nicht_identifiziert', 55)
+      expect(lesen(db, A)).toMatchObject({ ist_platzhalter: 1, platzhalter_grund: 'nicht_identifiziert', geaendert_am: 55 })
     } finally {
       db.close()
     }
@@ -354,8 +360,8 @@ describe('platzhalterSetzen', () => {
     try {
       personAnlegen(db, A)
       db.prepare("UPDATE person SET ist_platzhalter = 1, platzhalter_grund = 'forschungsluecke' WHERE id = @a").run({ a: A })
-      platzhalterSetzen(db, A, 'nicht_identifiziert')
-      expect(lesen(db, A)).toMatchObject({ ist_platzhalter: 1, platzhalter_grund: 'forschungsluecke' })
+      platzhalterSetzen(db, A, 'nicht_identifiziert', 55)
+      expect(lesen(db, A)).toMatchObject({ ist_platzhalter: 1, platzhalter_grund: 'forschungsluecke', geaendert_am: 55 })
     } finally {
       db.close()
     }
