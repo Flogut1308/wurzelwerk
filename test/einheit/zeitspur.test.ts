@@ -301,3 +301,14 @@ describe('istStationsPraedikat', () => {
     }
   })
 })
+
+describe('lebensachse bei sehr vielen Stationen (U-130-13-sammel-2 (f))', () => {
+  it('2f: Hunderttausende Intervalle sprengen weder den Stack noch die Zeit', () => {
+    const anzahl = 400_000
+    const stationen: ZeitIntervall[] = Array.from({ length: anzahl }, (_, i) => ({ sortVon: 2_400_000 + i, sortBis: 2_400_000 + i + 1, modifikator: 'exakt' }))
+    const start = performance.now()
+    const a = lebensachse({ geburt: null, tod: null, stationen })
+    expect(performance.now() - start).toBeLessThan(1000)
+    expect(a).toEqual({ von: 2_400_000, bis: 2_400_000 + anzahl, grenzeVon: 'stationen', grenzeBis: 'stationen' })
+  })
+})
