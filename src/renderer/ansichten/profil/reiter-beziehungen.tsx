@@ -95,8 +95,10 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
   }
   const gegenueberJeKarte = ansicht.partnerschaften.map((karte) => (karte.partner.length === 0 ? t('reiter_beziehungen_partner_nicht_erfasst') : karte.partner.map(name).join(', ')))
 
+  // Der Fehler eines Typwechsels steht an der Zeile, deren Befehl scheiterte (12e, Muster des Trennen-Fehlers).
   const aendernFehler = elternschaftAendern.error ?? null
-  const fehler = aendernFehler === null ? null : t('reiter_beziehungen_fehler', { titel: tFehler(`${aendernFehler.code}.titel`), was_tun: tFehler(`${aendernFehler.code}.was_tun`) })
+  const aendernFehlerKanteId = elternschaftAendern.variables?.id ?? null
+  const aendernFehlertext = aendernFehler === null ? null : t('reiter_beziehungen_fehler', { titel: tFehler(`${aendernFehler.code}.titel`), was_tun: tFehler(`${aendernFehler.code}.was_tun`) })
   const trennenFehlertext = trennenFehler === null ? null : t('reiter_beziehungen_fehler', { titel: tFehler(`${trennenFehler.code}.titel`), was_tun: tFehler(`${trennenFehler.code}.was_tun`) })
 
   function typWechseln(kante: BeziehungKante, typ: BeziehungKante['typ']): void {
@@ -151,6 +153,11 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
             {t('reiter_beziehungen_trennen')}
           </Schaltflaeche>
         </span>
+        {aendernFehlertext === null || aendernFehlerKanteId !== kante.kanteId ? null : (
+          <p className="wz-reiter-beziehungen__fehler" role="alert">
+            {aendernFehlertext}
+          </p>
+        )}
       </li>
     )
   }
@@ -167,12 +174,6 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
           {t('reiter_beziehungen_hinzufuegen')}
         </Schaltflaeche>
       </div>
-
-      {fehler === null ? null : (
-        <p className="wz-reiter-beziehungen__fehler" role="alert">
-          {fehler}
-        </p>
-      )}
 
       <section id={editorFeldId(idPraefix, 'eltern')} tabIndex={-1} className="wz-reiter-beziehungen__abschnitt" aria-labelledby={elternTitelId}>
         <Text rolle="beschriftung" als="h2" id={elternTitelId}>

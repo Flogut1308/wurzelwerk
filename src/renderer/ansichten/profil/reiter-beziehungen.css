@@ -55,6 +55,10 @@
   background: var(--wz-flaeche-erhoben);
 }
 
+.wz-reiter-beziehungen__zeile > .wz-reiter-beziehungen__fehler {
+  flex-basis: 100%;
+}
+
 .wz-reiter-beziehungen__zeile > :first-child:not(.wz-reiter-beziehungen__name) {
   min-width: var(--wz-abstand-96);
 }
