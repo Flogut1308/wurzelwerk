@@ -239,3 +239,21 @@
 .wz-namensform-modal__umschrift {
   margin: 0;
 }
+
+/*
+ * PR 15d — schmales Fenster (< 1100 px, V-130-15-einspaltig): die Teile einer Namensform und die
+ * unabhängigen Kopf-Felder des Modals stehen untereinander statt umbrechend nebeneinander.
+ */
+@media (width < 1100px) {
+  .wz-namensform-karte__teile {
+    flex-direction: column;
+  }
+
+  .wz-namensform-modal__kopf-felder {
+    flex-direction: column;
+  }
+
+  .wz-namensform-modal__kopf-felder > * {
+    flex: 0 0 auto;
+  }
+}

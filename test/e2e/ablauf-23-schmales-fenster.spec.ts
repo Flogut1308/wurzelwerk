@@ -15,6 +15,11 @@ import { fensterbreite, fensterbreiteAufheben } from './fixtures/fensterbreite'
  * - Leiste „n offene Punkte · antippen zum Öffnen": n = Zahl der offenen Punkte der Abfrage, öffnet das Overlay.
  * - Verbreitern schließt das Overlay.
  * - Taste 2 wirkt bei offenem Overlay nicht (danach wieder).
+ * - Einspaltig (PR 15d, V-130-15-einspaltig): unabhängige Felder einer Zeile (Vorname/Nachname) stehen bei
+ *   1099 px untereinander (gleiches x, anderes y), bei 1280 px nebeneinander (gleiches y); Datum und Ort (Geburt)
+ *   behalten ihre Anordnung, die Sicherheit steht auch bei 1099 px neben dem Wert.
+ * - PR 15c-2 (V-130-15-chips, -weiter-knopf): unter 1100 px Chip-Reihe; bei 1099 px passen alle 8 Chips (kein „›"),
+ *   bei 700 px erscheint „›", Klick scrollt, am Ende verborgen; der aktive Chip wird bei Pfeilwahl sichtbar.
  *
  * Die Breite wird ausdrücklich gesetzt (`fixtures/fensterbreite.ts`): lokal ist das Fenster ~1200 px, der
  * CI-Runner 1024 px breit. Zusicherungen an DOM-State und `abfrage:*`-Ergebnisse.
@@ -180,5 +185,168 @@ test.describe('Ablauf 23 — Person bearbeiten: schmales Fenster, Overlay „Zus
     await expect(overlay()).toHaveCount(0)
     await ziffertasteNativ('2')
     await expect(editor().locator('#person-bearbeiten-reiter-namen')).toHaveAttribute('aria-selected', 'true')
+  })
+  test('Einspaltig: Vorname und Nachname bei 1099 untereinander, bei 1280 nebeneinander', async () => {
+    await editor().getByRole('tab', { name: /^Person/ }).click()
+    const vorname = editor().locator('[id$="-hauptname-vornamen"]')
+    const nachname = editor().locator('[id$="-hauptname-nachname"]')
+    const kasten = async (feld: typeof vorname) => {
+      const box = await feld.boundingBox()
+      if (box === null) throw new Error('Feld ohne Box')
+      return box
+    }
+    await fensterbreite(fenster, 1280, 800)
+    await expect(vorname).toBeVisible()
+    const breitV = await kasten(vorname)
+    const breitN = await kasten(nachname)
+    expect(Math.abs(breitV.y - breitN.y)).toBeLessThan(2)
+    expect(breitN.x).toBeGreaterThan(breitV.x + breitV.width - 1)
+
+    await fensterbreite(fenster, 1099, 800)
+    const schmalV = await kasten(vorname)
+    const schmalN = await kasten(nachname)
+    expect(Math.abs(schmalV.x - schmalN.x)).toBeLessThan(2)
+    expect(schmalN.y).toBeGreaterThan(schmalV.y + schmalV.height - 1)
+  })
+
+  test('Einspaltig: Geburt, Anordnung von Datum und Ort bleibt, Sicherheit steht bei 1099 neben dem Wert', async () => {
+    await editor().getByRole('tab', { name: /^Person/ }).click()
+    const datum = editor().locator('#person-bearbeiten-feld-geburtsdatum')
+    const ort = editor().locator('#person-bearbeiten-feld-geburtsort')
+    const sicherheit = editor().locator('section[aria-labelledby="wz-reiter-person-geburt-titel"] .wz-reiter-person__sicherheit').first()
+    const kasten = async (feld: typeof datum) => {
+      await feld.scrollIntoViewIfNeeded()
+      const box = await feld.boundingBox()
+      if (box === null) throw new Error('Feld ohne Box')
+      return box
+    }
+    // Datum und Ort sind je eine eigene Angabe mit eigener Sicherheit (docs/80 §33 V-130-15-einspaltig): ihre
+    // Anordnung zueinander ist bei 1280 und 1099 gleich — die Breite macht daraus keine einzelne Spalte „Feld unter Feld".
+    await fensterbreite(fenster, 1280, 800)
+    const breit = { d: await kasten(datum), o: await kasten(ort) }
+    await fensterbreite(fenster, 1099, 800)
+    const schmal = { d: await kasten(datum), o: await kasten(ort) }
+    expect(Math.abs(schmal.d.x - schmal.o.x) < 2).toBe(Math.abs(breit.d.x - breit.o.x) < 2)
+    expect(Math.abs(schmal.d.y - schmal.o.y) < 2).toBe(Math.abs(breit.d.y - breit.o.y) < 2)
+    // Sicherheit neben dem Wert: gleiche Zeile wie das Datumsfeld, rechts davon.
+    const s = await sicherheit.boundingBox()
+    if (s === null) throw new Error('Sicherheit ohne Box')
+    expect(s.x).toBeGreaterThan(schmal.d.x + schmal.d.width - 1)
+    expect(s.y).toBeLessThan(schmal.d.y + schmal.d.height)
+  })
+
+  const reiterListe = () => editor().getByRole('tablist', { name: 'Bereiche' })
+  const weiterKnopf = () => editor().getByRole('button', { name: 'Weitere Reiter', exact: true })
+  const scrollLinks = () => reiterListe().evaluate((knoten) => knoten.scrollLeft)
+
+  test('1099: 8 Tabs, „›" unsichtbar, Pfeil rechts wählt den nächsten', async () => {
+    await fensterbreite(fenster, 1099, 700)
+    await expect(editor().getByRole('tab')).toHaveCount(8)
+    await expect(weiterKnopf()).toBeHidden()
+    const erster = editor().getByRole('tab').first()
+    await erster.click()
+    await expect(erster).toHaveAttribute('aria-selected', 'true')
+    await fenster.keyboard.press('ArrowRight')
+    await expect(editor().getByRole('tab').nth(1)).toHaveAttribute('aria-selected', 'true')
+    await expect(editor().getByRole('tab').nth(1)).toBeFocused()
+  })
+
+  test('700: „›" sichtbar, Klick erhöht scrollLeft, am Ende verborgen', async () => {
+    await fensterbreite(fenster, 700, 700)
+    await expect(weiterKnopf()).toBeVisible()
+    // „›" liegt außerhalb der tablist.
+    await expect(reiterListe().getByRole('button', { name: 'Weitere Reiter' })).toHaveCount(0)
+    expect(await scrollLinks()).toBe(0)
+    await weiterKnopf().click()
+    expect(await scrollLinks()).toBeGreaterThan(0)
+    // Jeder Klick springt zum nächsten verdeckten Chip: nach höchstens 8 Klicks ist das Ende erreicht.
+    for (let versuch = 0; versuch < 8 && (await weiterKnopf().isVisible()); versuch += 1) await weiterKnopf().click()
+    await expect(weiterKnopf()).toBeHidden()
+    const masse = await reiterListe().evaluate((knoten) => ({ breite: knoten.scrollWidth, sichtbar: knoten.clientWidth, links: knoten.scrollLeft }))
+    expect(masse.links + masse.sichtbar).toBeGreaterThanOrEqual(masse.breite - 1)
+  })
+
+  test('aktiver Chip wird bei Pfeilwahl in den sichtbaren Bereich gescrollt', async () => {
+    await fensterbreite(fenster, 700, 700)
+    await editor().getByRole('tab').first().click()
+    await reiterListe().evaluate((knoten) => {
+      knoten.scrollLeft = 0
+    })
+    await fenster.keyboard.press('End')
+    const letzter = editor().getByRole('tab').last()
+    await expect(letzter).toHaveAttribute('aria-selected', 'true')
+    await expect
+      .poll(async () => {
+        const liste = await reiterListe().boundingBox()
+        const chip = await letzter.boundingBox()
+        if (liste === null || chip === null) return false
+        return chip.x >= liste.x - 1 && chip.x + chip.width <= liste.x + liste.width + 1
+      })
+      .toBe(true)
+    expect(await scrollLinks()).toBeGreaterThan(0)
+  })
+
+  test('„›" per Tastatur bis zum Ende: der Fokus geht auf den aktiven Reiter, nie auf body (WCAG 2.4.3)', async () => {
+    await fensterbreite(fenster, 700, 700)
+    await editor().getByRole('tab').first().click()
+    await reiterListe().evaluate((knoten) => {
+      knoten.scrollLeft = 0
+    })
+    await expect(weiterKnopf()).toBeVisible()
+    await weiterKnopf().focus()
+    for (let versuch = 0; versuch < 8 && (await weiterKnopf().isVisible()); versuch += 1) await fenster.keyboard.press('Enter')
+    await expect(weiterKnopf()).toBeHidden()
+    await expect(editor().getByRole('tab', { selected: true })).toBeFocused()
+  })
+
+  test('„›" scrollt den angesprungenen Chip ganz aus dem Bereich unter dem Knopf', async () => {
+    await fensterbreite(fenster, 700, 700)
+    await editor().getByRole('tab').first().click()
+    await reiterListe().evaluate((knoten) => {
+      knoten.scrollLeft = 0
+    })
+    await weiterKnopf().click()
+    const knopfBox = await weiterKnopf().boundingBox()
+    if (knopfBox === null) throw new Error('„›" fehlt')
+    // Kein Chip ragt nach dem Klick unter den Knopf: jeder Chip endet links vom Knopf oder liegt ganz rechts davon.
+    const chips = await editor().getByRole('tab').evaluateAll((knoten) => knoten.map((k) => k.getBoundingClientRect()).map((r) => ({ links: r.left, rechts: r.right })))
+    for (const chip of chips) expect(chip.links < knopfBox.x && chip.rechts > knopfBox.x).toBe(false)
+  })
+
+  test('„›" bleibt nach einem Reiterwechsel sichtbar, solange rechts etwas fehlt', async () => {
+    await fensterbreite(fenster, 1000, 600)
+    await editor().getByRole('tab').first().click()
+    await reiterListe().evaluate((knoten) => {
+      knoten.scrollLeft = 0
+    })
+    await expect(weiterKnopf()).toBeVisible()
+    await editor().getByRole('tab', { name: /^Namen/ }).click()
+    await expect(editor().getByRole('tab', { name: /^Namen/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(weiterKnopf()).toBeVisible()
+  })
+
+  test('„›" folgt einem Dichtewechsel (Chips ändern die Breite, ohne dass die Leiste neu rendert)', async () => {
+    await fensterbreite(fenster, 1000, 700)
+    await editor().getByRole('tab').first().click()
+    await reiterListe().evaluate((knoten) => {
+      knoten.scrollLeft = 0
+    })
+    await expect(weiterKnopf()).toBeVisible()
+    // Wie die Bildvergleichs-Aufnahme (`kombinationImDomSetzen`): nur ein Attribut auf <html>, React rendert nicht neu.
+    await fenster.evaluate(() => document.documentElement.setAttribute('data-dichte', 'kompakt'))
+    await expect(weiterKnopf()).toBeHidden()
+    await fenster.evaluate(() => document.documentElement.removeAttribute('data-dichte'))
+    await expect(weiterKnopf()).toBeVisible()
+  })
+
+  test('„›" nach Reiterwechsel im kompakten Zustand und Rückkehr zu standard', async () => {
+    await fensterbreite(fenster, 1000, 700)
+    await editor().getByRole('tab').first().click()
+    await fenster.evaluate(() => document.documentElement.setAttribute('data-dichte', 'kompakt'))
+    await expect(weiterKnopf()).toBeHidden()
+    await editor().getByRole('tab', { name: /^Leben/ }).click()
+    await expect(editor().getByRole('tab', { name: /^Leben/ })).toHaveAttribute('aria-selected', 'true')
+    await fenster.evaluate(() => document.documentElement.removeAttribute('data-dichte'))
+    await expect(weiterKnopf()).toBeVisible()
   })
 })
