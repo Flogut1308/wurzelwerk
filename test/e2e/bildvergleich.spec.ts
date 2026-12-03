@@ -791,6 +791,27 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
           }
         })
 
+        // AP-1.30 PR 15e: Überlauf der Reiterreihe — bei 1099 px passen alle 8 Chips, der Knopf „Weitere Reiter“ („›“)
+        // ist dort unsichtbar (V-130-15-weiter-knopf). 900 px belegt ihn im Bild, hell/dunkel, Standarddichte.
+        test.describe('Reiterreihe mit Überlauf (900 px) — hell und dunkel', () => {
+          test.beforeAll(async () => {
+            await fensterbreite(fenster, 900, FENSTER_HOEHE_SCHMAL)
+          })
+
+          test.afterAll(async () => {
+            await ansichtsEmulationBeenden(app, fenster)
+          })
+
+          for (const theme of ['hell', 'dunkel'] as const) {
+            test(`person-bearbeiten-schmal-900-${theme}-standard`, async () => {
+              await reiterWaehlen(/^Person/)
+              await expect(editor.getByRole('button', { name: 'Weitere Reiter', exact: true })).toBeVisible()
+              await koerperScrollen(editor, false)
+              await aufnahme(fenster, `person-bearbeiten-schmal-900-${theme}-standard`, theme, 'standard', undefined, maskenImKoerper(editor, ['.wz-editor-rechte-spalte__zeit']))
+            })
+          }
+        })
+
         // Kontextueller Einstieg (docs/80_Offene_Fragen.md), Muster `ablauf-06-ort-pflegen.spec.ts`
         // (bewährte Locators: `.wz-ortsfeld input`/`.wz-ortsfeld__zeile--neuAnlegen` statt einer
         // Rollen-Abfrage — das native `<input type="search">` bekäme sonst eine weniger stabile
