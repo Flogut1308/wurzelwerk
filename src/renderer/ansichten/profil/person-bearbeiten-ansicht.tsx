@@ -446,5 +446,13 @@ function ReiterInhalt({ reiter, personId, daten, aufSprung, aufReiterWechsel }: 
  * (hueter #160, 8). */
 function ReiterSpaeter({ reiter }: { readonly reiter: ReiterId }) {
   const { t } = useTranslation('profil')
+  // AP-1.30 PR 14b: Belege & Medien und Gesundheit benennen, was ihr Zähler zählt (V-130-14-medien-zaehler,
+  // §14-Abweichung 6: Zähler statt Schloss). Der Text nennt nie einen Gesundheitsinhalt (M-08).
+  if (reiter === 'belege_medien') {
+    return <LeerzustandBlock symbol="tray" titel={t('reiter_belege_medien_leer_titel')} text={t('reiter_belege_medien_leer_text')} />
+  }
+  if (reiter === 'gesundheit') {
+    return <LeerzustandBlock symbol="tray" titel={t('reiter_gesundheit_leer_titel')} text={t('reiter_gesundheit_leer_text')} />
+  }
   return <LeerzustandBlock symbol="tray" titel={t('reiter_spaeter_titel', { reiter: t(reiterSchluessel(reiter)) })} text={t(reiter === 'verwaltung' ? 'reiter_spaeter_text_verwaltung' : 'reiter_spaeter_text')} />
 }
