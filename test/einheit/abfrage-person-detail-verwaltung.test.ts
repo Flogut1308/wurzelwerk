@@ -10,24 +10,32 @@ vi.mock('../../src/main/protokoll/logger', () => ({
 }))
 vi.mock('../../src/main/ipc/ereignisse', () => ({ sendeEreignis: vi.fn() }))
 
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { personDetail } from '../../src/main/abfragen/person-detail'
 import { fuehreAus } from '../../src/main/befehle/bus'
 import { importAusfuehren } from '../../src/main/befehle/import-ausfuehren'
 import { migrieren } from '../../src/main/datenbank/migration/laeufer'
 import { oeffnen } from '../../src/main/datenbank/verbindung'
+import { journalAn, journalAus } from '../../src/main/journal/kontext'
+import { importHerkunftAnlegen, importLaufAnlegen } from '../../src/main/repositories/import-herkunft-repo'
 
 type Db = ReturnType<typeof oeffnen>
 
 const ERNA_WALTER = fileURLToPath(new URL('../../fixtures/import/v1/gueltig/eigenstaendig/import-erna-und-walter-wruck.json', import.meta.url))
 
 function mitDb(fn: (db: Db) => void): void {
-  const db = oeffnen(':memory:')
+  // Dateidatenbank im Temp-Ordner: der Import legt `medien/` neben der DB an (nie ins Repo-Root).
+  const ordner = mkdtempSync(join(tmpdir(), 'wurzelwerk-person-detail-verwaltung-'))
+  const db = oeffnen(join(ordner, 'baum.sqlite'))
   try {
     migrieren(db)
     fn(db)
   } finally {
     db.close()
+    rmSync(ordner, { recursive: true, force: true })
   }
 }
 
@@ -66,9 +74,9 @@ describe('abfrage:person.detail — Verwaltung (AP-1.30 PR 14e)', () => {
   it('Pfad mit Backslash und Umlaut: nur der Dateiname', () => {
     mitDb((db) => {
       importAusfuehren(db, { pfad: ERNA_WALTER })
-      // Testaufbau: Journal-Kontext roh aus, damit der UPDATE ohne Transaktion läuft (kein Produktpfad).
-      db.prepare('UPDATE journal_kontext SET aktiv = 0 WHERE id = 1').run()
+      journalAus(db, 'Test: Importpfad mit Backslash und Umlauten setzen')
       db.prepare('UPDATE import_lauf SET datei = @datei').run({ datei: 'C:\\Users\\Jörg Müller\\Ahnen Daten\\Größe Ürnen.json' })
+      journalAn(db)
       const id = personIds(db)[0]
       expect(id).toBeDefined()
       if (id === undefined) return
@@ -85,6 +93,49 @@ describe('abfrage:person.detail — Verwaltung (AP-1.30 PR 14e)', () => {
       expect(personDetail(db, { personId: kind }).entfernen_art).toBe('zum_platzhalter')
       expect(personDetail(db, { personId: elternteil }).entfernen_art).toBe('zum_platzhalter')
       expect(personDetail(db, { personId: einzeln }).entfernen_art).toBe('loeschen')
+    })
+  })
+
+  it('datei_name ist null, wenn import_lauf.datei NULL ist', () => {
+    mitDb((db) => {
+      importAusfuehren(db, { pfad: ERNA_WALTER })
+      journalAus(db, 'Test: Importdatei auf NULL setzen')
+      db.prepare('UPDATE import_lauf SET datei = NULL').run()
+      journalAn(db)
+      const id = personIds(db)[0]
+      expect(id).toBeDefined()
+      if (id === undefined) return
+      expect(personDetail(db, { personId: id }).herkunft_datensatz.map((h) => h.datei_name)).toEqual([null])
+    })
+  })
+
+  it('zwei Importläufe: stabile Reihenfolge nach Zeitpunkt, bei Gleichstand nach Lauf-ID', () => {
+    mitDb((db) => {
+      importAusfuehren(db, { pfad: ERNA_WALTER })
+      const id = personIds(db)[0]
+      const erster = db.prepare<[], { readonly id: string; readonly transaktion_id: string; readonly zeitpunkt: number }>('SELECT id, transaktion_id, zeitpunkt FROM import_lauf').get()
+      expect(id).toBeDefined()
+      expect(erster).toBeDefined()
+      if (id === undefined || erster === undefined) return
+      journalAus(db, 'Test: zwei weitere Importläufe für dieselbe Person anlegen')
+      // „b" und „a" teilen den späteren Zeitpunkt; „z" liegt davor.
+      const laeufe = [
+        { id: 'lauf-b', datei: 'D:\\x\\zweit-b.json', zeitpunkt: erster.zeitpunkt + 10 },
+        { id: 'lauf-a', datei: 'zweit-a.json', zeitpunkt: erster.zeitpunkt + 10 },
+        { id: 'lauf-z', datei: 'frueh.json', zeitpunkt: erster.zeitpunkt - 10 },
+      ]
+      for (const lauf of laeufe) {
+        importLaufAnlegen(db, { id: lauf.id, datei: lauf.datei, pruefsumme: null, vertragsversion: '1', zeitpunkt: lauf.zeitpunkt, transaktionId: erster.transaktion_id, erstelltAm: 1, geaendertAm: 1 })
+        importHerkunftAnlegen(db, { id: `herkunft-${lauf.id}`, importLaufId: lauf.id, datensatzId: id, datensatzTyp: 'person', erstelltAm: 1, geaendertAm: 1 })
+      }
+      journalAn(db)
+      const ids = personDetail(db, { personId: id }).herkunft_datensatz.map((h) => h.import_lauf_id)
+      expect(ids).toEqual(['lauf-z', erster.id, 'lauf-a', 'lauf-b'].sort((x, y) => {
+        const zeit = (k: string): number => laeufe.find((l) => l.id === k)?.zeitpunkt ?? erster.zeitpunkt
+        return zeit(x) - zeit(y) || (x < y ? -1 : 1)
+      }))
+      expect(ids[0]).toBe('lauf-z')
+      expect(ids.slice(-2)).toEqual(['lauf-a', 'lauf-b'])
     })
   })
 })

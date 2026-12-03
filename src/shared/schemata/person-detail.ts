@@ -492,7 +492,7 @@ export interface PersonDetailAus {
    * Lauf-ID). `datei_name` ist NUR der Dateiname (`dateinameAusPfad`), nie der Pfad (Datenschutz).
    * Leer = manuell angelegt. */
   readonly herkunft_datensatz: readonly PersonDetailHerkunft[]
-  /** `person.erstellt_am` (Unix-Sekunden wie alle Zeitstempel); `null` nur bei Altbestand ohne Wert. */
+  /** `person.erstellt_am` (Millisekunden seit Epoche, `Date.now()`); `null` nur bei Altbestand ohne Wert. */
   readonly erstellt_am: number | null
   /** AP-1.30 PR 14e (V-130-14-befehle): `entfernenArt(kantenZaehlen(…))` — dieselbe Kernregel, nach der
    * die Entfernen-Befehle ihre Vorbedingung prüfen. */
@@ -502,7 +502,9 @@ export interface PersonDetailAus {
 /** Ein Importlauf, aus dem die Person stammt (AP-1.30 PR 14e). */
 export interface PersonDetailHerkunft {
   readonly import_lauf_id: string
-  readonly datei_name: string
+  /** `null`, wenn `import_lauf.datei` fehlt. */
+  readonly datei_name: string | null
+  /** `import_lauf.zeitpunkt` in Millisekunden seit Epoche (`Date.now()`). */
   readonly zeitpunkt: number | null
 }
 

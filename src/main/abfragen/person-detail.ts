@@ -96,7 +96,7 @@ const KennungSchema = z.number().int().min(1).nullable()
 /** Importläufe der Person; Dateiname nie als Pfad (V-130-14-herkunft). Stabil: Zeitpunkt, dann ID. */
 function herkunftLaden(db: Database.Database, personId: string): readonly PersonDetailHerkunft[] {
   return herkunftFuerDatensatz(db, personId, 'person')
-    .map((h) => ({ import_lauf_id: h.importLaufId, datei_name: dateinameAusPfad(h.datei ?? ''), zeitpunkt: h.zeitpunkt }))
+    .map((h) => ({ import_lauf_id: h.importLaufId, datei_name: h.datei === null ? null : dateinameAusPfad(h.datei), zeitpunkt: h.zeitpunkt }))
     .sort((a, b) => (a.zeitpunkt ?? 0) - (b.zeitpunkt ?? 0) || (a.import_lauf_id < b.import_lauf_id ? -1 : a.import_lauf_id > b.import_lauf_id ? 1 : 0))
 }
 
