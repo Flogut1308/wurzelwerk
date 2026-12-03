@@ -65,6 +65,9 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
   const partnerschaftLoeschen = usePartnerschaftLoeschen()
   const [trennen, setTrennen] = useState<TrennenAnfrage | null>(null)
   const [trennenFehler, setTrennenFehler] = useState<AppFehler | null>(null)
+  // Optimistischer Typ (12d): gilt nur, solange `daten.beziehungen` dieselbe Abfrageantwort ist wie beim
+  // Wechsel; jede neue Antwort (Echo, Undo, fremde Änderung) gewinnt, ein Fehler verwirft ihn sofort.
+  const [optimistisch, setOptimistisch] = useState<{ readonly kanteId: string; readonly typ: BeziehungKante['typ']; readonly basis: unknown } | null>(null)
   const elternTitelId = useId()
   const partnerschaftenTitelId = useId()
   const geschwisterTitelId = useId()
@@ -99,7 +102,8 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
   function typWechseln(kante: BeziehungKante, typ: BeziehungKante['typ']): void {
     // `elternschaft.aendern` ersetzt die ganze Zeile: die Notiz geht mit, sonst ginge sie still verloren.
     // Bewusst OHNE `feld`: jeder Wechsel ist ein eigener Undo-Schritt, nie mit einem vorigen zusammengefasst.
-    elternschaftAendern.mutate({ id: kante.kanteId, typ, ...(kante.notiz === null ? {} : { notiz: kante.notiz }) })
+    setOptimistisch({ kanteId: kante.kanteId, typ, basis: daten.beziehungen })
+    elternschaftAendern.mutate({ id: kante.kanteId, typ, ...(kante.notiz === null ? {} : { notiz: kante.notiz }) }, { onError: () => setOptimistisch(null) })
   }
 
   function schliessen(): void {
@@ -133,7 +137,7 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
         <span className={`wz-reiter-beziehungen__name${personennameIstErsatz({ anzeigename: kante.anzeigename, ist_platzhalter: kante.istPlatzhalter }) ? ' wz-reiter-beziehungen__name--ersatz' : ''}`}>{anzeige}</span>
         <span className="wz-reiter-beziehungen__aktionen">
           <Auswahlfeld
-            wert={kante.typ}
+            wert={optimistisch !== null && optimistisch.kanteId === kante.kanteId && optimistisch.basis === daten.beziehungen ? optimistisch.typ : kante.typ}
             optionen={typOptionen}
             ariaLabel={t('reiter_beziehungen_typ_aria', { name: ariaName })}
             gesperrt={elternschaftAendern.isPending}
