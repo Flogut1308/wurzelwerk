@@ -552,6 +552,28 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
           }
         })
 
+        // AP-1.30 PR 14b: eigener Leerzustand je Reiter (benennt, was der Zähler zählt); beide Reiter hatten bisher kein Motiv.
+        test.describe('Reiter Belege & Medien (Leerzustand) — vier Kombinationen', () => {
+          for (const kombination of VIER_KOMBINATIONEN) {
+            test(`person-bearbeiten-belege-medien-${kombination.theme}-${kombination.dichte}`, async () => {
+              await reiterWaehlen(/^Belege & Medien/)
+              await expect(editor.getByRole('tabpanel')).toContainText('Belege und Medien folgen')
+              await aufnahme(fenster, `person-bearbeiten-belege-medien-${kombination.theme}-${kombination.dichte}`, kombination.theme, kombination.dichte)
+            })
+          }
+        })
+
+        // AP-1.30 PR 14b: eigener Leerzustand je Reiter (benennt, was der Zähler zählt); beide Reiter hatten bisher kein Motiv.
+        test.describe('Reiter Gesundheit (Leerzustand) — vier Kombinationen', () => {
+          for (const kombination of VIER_KOMBINATIONEN) {
+            test(`person-bearbeiten-gesundheit-${kombination.theme}-${kombination.dichte}`, async () => {
+              await reiterWaehlen(/^Gesundheit/)
+              await expect(editor.getByRole('tabpanel')).toContainText('Diagnosen und Risikofaktoren folgen')
+              await aufnahme(fenster, `person-bearbeiten-gesundheit-${kombination.theme}-${kombination.dichte}`, kombination.theme, kombination.dichte)
+            })
+          }
+        })
+
         test.describe('Reiter Verwaltung (Leerzustand, Hüllenbeleg) — vier Kombinationen', () => {
           for (const kombination of VIER_KOMBINATIONEN) {
             test(`person-bearbeiten-verwaltung-${kombination.theme}-${kombination.dichte}`, async () => {
