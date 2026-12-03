@@ -1283,19 +1283,14 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
       }
 
       // AP-1.30 PR 15e (Randfall 13f): das Motiv oben zeigt nur die ersten Stationen; die letzte (Tod 1980) und das Ende
-      // der Zeitspur liegen darunter. Verankert am unteren Ende des Inhaltsbereichs, danach wieder oben.
+      // der Zeitspur liegen darunter. Verankert an der letzten Station (nicht am Reiterende: dort steht das Formular),
+      // danach wieder oben.
       test.describe('Unterer Teil (letzte Stationen)', () => {
         test.beforeAll(async () => {
-          // Nachscrollen, bis das Ende steht: die Zeitspur setzt ihre Höhe nach dem ersten Layout.
-          await expect(async () => {
-            await koerperScrollen(editor, true)
-            const werte = await editor.locator('.wz-person-bearbeiten__koerper').evaluate((k) => ({
-              rest: k.scrollHeight - k.clientHeight - k.scrollTop,
-              untenStation: (k.querySelectorAll('.wz-reiter-leben__station').item(4)?.getBoundingClientRect().bottom ?? Number.NaN) - k.getBoundingClientRect().bottom,
-            }))
-            expect(werte, JSON.stringify(werte)).toMatchObject({ rest: expect.closeTo(0, 0) })
-            expect(werte.untenStation, JSON.stringify(werte)).toBeLessThanOrEqual(1)
-          }).toPass({ timeout: 10_000 })
+          // Am Ende der Liste verankern, nicht am Ende des Reiters: darunter steht das Formular „Neues Ereignis“, das
+          // die letzten Stationen aus dem Bild schöbe. Die letzte Station schließt unten bündig mit dem Inhaltsbereich ab.
+          await editor.locator('.wz-reiter-leben__station').last().evaluate((station) => station.scrollIntoView({ block: 'end' }))
+          await expect(editor.locator('.wz-reiter-leben__station').last()).toBeInViewport({ ratio: 1 })
         })
 
         test.afterAll(async () => {
