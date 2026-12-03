@@ -234,4 +234,25 @@ describe('ReiterBeziehungen — Randfälle (Sammel-PR)', () => {
       expect(auswahl(NAME).value).toBe('biologisch')
     })
   })
+
+  it('12e: der Fehler von elternschaft.aendern steht an der Zeile der Kante, nicht oben im Reiter', () => {
+    zustand['useElternschaftAendern'] = {
+      error: { code: 'NICHT_GEFUNDEN_ELTERNSCHAFT', textSchluessel: 'NICHT_GEFUNDEN_ELTERNSCHAFT', vorgangsId: 'v' },
+      variables: { id: 'e-b', typ: 'adoptiv' },
+    }
+    zeige({
+      beziehungen: [
+        beziehung({ person_id: 'a', anzeigename: 'Anna', richtung: 'kind', kante_id: 'e-a' }),
+        beziehung({ person_id: 'b', anzeigename: 'Bernd', richtung: 'kind', kante_id: 'e-b' }),
+      ],
+      geschwister: [],
+      partnerschaften: [],
+      kinder_ohne_partnerschaft: ['a', 'b'],
+    })
+    const meldungen = document.querySelectorAll('[role="alert"]')
+    expect(meldungen).toHaveLength(1)
+    const zeile = meldungen[0]?.closest('li')
+    expect(zeile?.querySelector('select')?.getAttribute('aria-label')).toBe('Art der Verbindung zu Bernd')
+    expect(zeile?.textContent).toContain('Elternschaft nicht gefunden')
+  })
 })
