@@ -12,7 +12,8 @@
 //    `skripte/symbole-holen.ts` (Beschaffung ist Sache des Skripts, nicht des Vertrags).
 // 2. UI-Chrome (dieselbe Liste wie ihr Phosphor-Quellname, keine Übersetzung nötig): caret-up,
 //    caret-down, tray, funnel, warning-circle, x, check (AP-1.13 PR-A: Bestätigen-Aktion der
-//    `Vorschlagskarte`, §3.5 — „Bestätigen mit einer Taste, ohne Maus, ohne Dialog").
+//    `Vorschlagskarte`, §3.5 — „Bestätigen mit einer Taste, ohne Maus, ohne Dialog"), caret-right (AP-1.30 PR 15c-1: Überlauf-Knopf der
+//    Reiter-Chipreihe im schmalen Fenster, statt Unicode-„›“).
 export type SymbolName =
   | 'geburt'
   | 'taufe'
@@ -37,6 +38,7 @@ export type SymbolName =
   | 'warning-circle'
   | 'x'
   | 'check'
+  | 'caret-right'
 
 export const ALLE_SYMBOLE: readonly SymbolName[] = [
   'geburt',
@@ -62,4 +64,5 @@ export const ALLE_SYMBOLE: readonly SymbolName[] = [
   'warning-circle',
   'x',
   'check',
+  'caret-right',
 ]
