@@ -176,4 +176,40 @@ describe('Reiterleiste (docs/71 §2.2 „Reiter", AP-1.30 PR 6)', () => {
     expect(notizen.querySelector('.wz-zaehler')).toBeNull()
     expect(notizen.querySelector('.wz-reiterleiste__punkt')).not.toBeNull()
   })
+
+  describe('anpassend (AP-1.30 PR 15c-2, Artboard 1d)', () => {
+    function Anpassend({ anpassend }: { readonly anpassend?: boolean }) {
+      return <Reiterleiste idPraefix="probe" beschriftung="Bereiche" reiter={REITER} aktiv="person" aufWechsel={() => {}} {...(anpassend === undefined ? {} : { anpassend })} />
+    }
+
+    /** jsdom misst nichts: Breiten der Leiste für den Überlauf vorgeben. */
+    function masseStubben(scrollWidth: number, clientWidth: number): void {
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(scrollWidth)
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(clientWidth)
+    }
+
+    afterEach(() => vi.restoreAllMocks())
+
+    it('setzt den Modifikator nur mit der Prop; ohne sie bleibt das Gerüst unverändert', () => {
+      act(() => root.render(<Anpassend />))
+      expect(container.querySelector('.wz-reiterleiste--anpassend')).toBeNull()
+      expect(container.querySelector('.wz-reiterleiste-huelle')).toBeNull()
+      expect(container.querySelector('[role="tablist"]')?.parentElement).toBe(container)
+      act(() => root.render(<Anpassend anpassend />))
+      expect(container.querySelector('[role="tablist"]')?.classList.contains('wz-reiterleiste--anpassend')).toBe(true)
+    })
+
+    it('„›" hat die Beschriftung „Weitere Reiter" und liegt außerhalb der tablist; ohne Überlauf fehlt er', () => {
+      masseStubben(300, 300)
+      act(() => root.render(<Anpassend anpassend />))
+      expect(container.querySelector('.wz-reiterleiste__weiter')).toBeNull()
+      vi.restoreAllMocks()
+      masseStubben(600, 300)
+      act(() => root.render(<Anpassend anpassend />))
+      const knopf = container.querySelector<HTMLButtonElement>('.wz-reiterleiste__weiter button')
+      expect(knopf?.getAttribute('aria-label')).toBe('Weitere Reiter')
+      expect(container.querySelector('[role="tablist"]')?.contains(knopf ?? null)).toBe(false)
+      expect(reiterKnoepfe(container)).toHaveLength(REITER.length)
+    })
+  })
 })

@@ -15,6 +15,8 @@ import { fensterbreite, fensterbreiteAufheben } from './fixtures/fensterbreite'
  * - Leiste „n offene Punkte · antippen zum Öffnen": n = Zahl der offenen Punkte der Abfrage, öffnet das Overlay.
  * - Verbreitern schließt das Overlay.
  * - Taste 2 wirkt bei offenem Overlay nicht (danach wieder).
+ * - PR 15c-2 (V-130-15-chips, -weiter-knopf): unter 1100 px Chip-Reihe; bei 1099 px passen alle 8 Chips (kein „›"),
+ *   bei 700 px erscheint „›", Klick scrollt, am Ende verborgen; der aktive Chip wird bei Pfeilwahl sichtbar.
  *
  * Die Breite wird ausdrücklich gesetzt (`fixtures/fensterbreite.ts`): lokal ist das Fenster ~1200 px, der
  * CI-Runner 1024 px breit. Zusicherungen an DOM-State und `abfrage:*`-Ergebnisse.
@@ -180,5 +182,56 @@ test.describe('Ablauf 23 — Person bearbeiten: schmales Fenster, Overlay „Zus
     await expect(overlay()).toHaveCount(0)
     await ziffertasteNativ('2')
     await expect(editor().locator('#person-bearbeiten-reiter-namen')).toHaveAttribute('aria-selected', 'true')
+  })
+
+  const reiterListe = () => editor().getByRole('tablist', { name: 'Bereiche' })
+  const weiterKnopf = () => editor().getByRole('button', { name: 'Weitere Reiter', exact: true })
+  const scrollLinks = () => reiterListe().evaluate((knoten) => knoten.scrollLeft)
+
+  test('1099: 8 Tabs, „›" unsichtbar, Pfeil rechts wählt den nächsten', async () => {
+    await fensterbreite(fenster, 1099, 700)
+    await expect(editor().getByRole('tab')).toHaveCount(8)
+    await expect(weiterKnopf()).toBeHidden()
+    const erster = editor().getByRole('tab').first()
+    await erster.click()
+    await expect(erster).toHaveAttribute('aria-selected', 'true')
+    await fenster.keyboard.press('ArrowRight')
+    await expect(editor().getByRole('tab').nth(1)).toHaveAttribute('aria-selected', 'true')
+    await expect(editor().getByRole('tab').nth(1)).toBeFocused()
+  })
+
+  test('700: „›" sichtbar, Klick erhöht scrollLeft, am Ende verborgen', async () => {
+    await fensterbreite(fenster, 700, 700)
+    await expect(weiterKnopf()).toBeVisible()
+    // „›" liegt außerhalb der tablist.
+    await expect(reiterListe().getByRole('button', { name: 'Weitere Reiter' })).toHaveCount(0)
+    expect(await scrollLinks()).toBe(0)
+    await weiterKnopf().click()
+    expect(await scrollLinks()).toBeGreaterThan(0)
+    // Jeder Klick springt zum nächsten verdeckten Chip: nach höchstens 8 Klicks ist das Ende erreicht.
+    for (let versuch = 0; versuch < 8 && (await weiterKnopf().isVisible()); versuch += 1) await weiterKnopf().click()
+    await expect(weiterKnopf()).toBeHidden()
+    const masse = await reiterListe().evaluate((knoten) => ({ breite: knoten.scrollWidth, sichtbar: knoten.clientWidth, links: knoten.scrollLeft }))
+    expect(masse.links + masse.sichtbar).toBeGreaterThanOrEqual(masse.breite - 1)
+  })
+
+  test('aktiver Chip wird bei Pfeilwahl in den sichtbaren Bereich gescrollt', async () => {
+    await fensterbreite(fenster, 700, 700)
+    await editor().getByRole('tab').first().click()
+    await reiterListe().evaluate((knoten) => {
+      knoten.scrollLeft = 0
+    })
+    await fenster.keyboard.press('End')
+    const letzter = editor().getByRole('tab').last()
+    await expect(letzter).toHaveAttribute('aria-selected', 'true')
+    await expect
+      .poll(async () => {
+        const liste = await reiterListe().boundingBox()
+        const chip = await letzter.boundingBox()
+        if (liste === null || chip === null) return false
+        return chip.x >= liste.x - 1 && chip.x + chip.width <= liste.x + liste.width + 1
+      })
+      .toBe(true)
+    expect(await scrollLinks()).toBeGreaterThan(0)
   })
 })

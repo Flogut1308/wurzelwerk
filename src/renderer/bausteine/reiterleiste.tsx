@@ -1,5 +1,7 @@
-import { useRef, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { SchaltflaecheSymbol } from './schaltflaeche-symbol'
+import { rechtsAbgeschnitten, scrollZielZumNaechstenChip } from './reiterleiste-logik'
 import { Zaehler } from './zaehler'
 import './reiterleiste.css'
 
@@ -23,6 +25,9 @@ export interface ReiterleisteProps {
   /** `id` des aktiven Reiters (kontrolliert — die Reiterwahl gehört dem Aufrufer). */
   readonly aktiv: string
   readonly aufWechsel: (id: string) => void
+  /** Opt-in (AP-1.30 PR 15c-2, Artboard 1d): unter 1100 px Fensterbreite wird die Leiste zur horizontal
+   * scrollbaren Chip-Reihe mit Knopf „›" (Überlaufanzeige). Ohne diese Prop bleibt alles beim Alten. */
+  readonly anpassend?: boolean
 }
 
 /** Element-ID eines Reiters — der Aufrufer braucht sie für `aria-labelledby` am Inhaltsbereich. */
@@ -66,9 +71,52 @@ function zielIndex(taste: string, index: number, anzahl: number): number | null 
  * Der Punkt ist farbig und darum allein nicht ausreichend (WCAG 1.4.1): er ist `aria-hidden`, die
  * Bedeutung trägt visuell verborgener Text im Reiter, der so Teil des Reiternamens wird.
  */
-export function Reiterleiste({ idPraefix, beschriftung, reiter, aktiv, aufWechsel }: ReiterleisteProps) {
+export function Reiterleiste({ idPraefix, beschriftung, reiter, aktiv, aufWechsel, anpassend = false }: ReiterleisteProps) {
   const { t } = useTranslation('allgemein')
   const knoepfe = useRef(new Map<string, HTMLButtonElement>())
+  const liste = useRef<HTMLDivElement>(null)
+  const [weiter, setWeiter] = useState(false)
+
+  /** Liest die Maße des Scrollbereichs und setzt, ob der Knopf „›" gebraucht wird (nur `anpassend`). */
+  const ueberlaufPruefen = useCallback(() => {
+    const knoten = liste.current
+    if (knoten === null || !anpassend) return
+    setWeiter(rechtsAbgeschnitten({ scrollWidth: knoten.scrollWidth, clientWidth: knoten.clientWidth, scrollLeft: knoten.scrollLeft }))
+  }, [anpassend])
+
+  // Nach jedem Rendern (Zähler und Beschriftungen ändern die Breite); `setState` mit gleichem Wert bricht ab.
+  useLayoutEffect(() => {
+    ueberlaufPruefen()
+  })
+
+  // Fensterbreite ändert die Breite des Scrollbereichs, ohne dass die Leiste neu rendert.
+  useEffect(() => {
+    const knoten = liste.current
+    if (knoten === null || !anpassend || typeof ResizeObserver !== 'function') return
+    const beobachter = new ResizeObserver(ueberlaufPruefen)
+    beobachter.observe(knoten)
+    return () => beobachter.disconnect()
+  }, [anpassend, ueberlaufPruefen])
+
+  // Der aktive Reiter bleibt sichtbar (Pfeile, Ziffern 1…8, Sprung aus „Zustand").
+  useEffect(() => {
+    if (!anpassend) return
+    const knopf = knoepfe.current.get(aktiv)
+    if (typeof knopf?.scrollIntoView === 'function') knopf.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  }, [anpassend, aktiv])
+
+  function zumNaechstenVerdecktenChip() {
+    const knoten = liste.current
+    if (knoten === null) return
+    const basis = knoten.getBoundingClientRect().left - knoten.scrollLeft
+    const chips = reiter.flatMap((eintrag) => {
+      const rechteck = knoepfe.current.get(eintrag.id)?.getBoundingClientRect()
+      return rechteck === undefined ? [] : [{ links: rechteck.left - basis, breite: rechteck.width }]
+    })
+    const ziel = scrollZielZumNaechstenChip({ scrollWidth: knoten.scrollWidth, clientWidth: knoten.clientWidth, scrollLeft: knoten.scrollLeft }, chips)
+    if (ziel !== null) knoten.scrollLeft = ziel
+    ueberlaufPruefen()
+  }
 
   function tastendruck(ereignis: KeyboardEvent<HTMLButtonElement>, index: number) {
     const ziel = zielIndex(ereignis.key, index, reiter.length)
@@ -80,8 +128,15 @@ export function Reiterleiste({ idPraefix, beschriftung, reiter, aktiv, aufWechse
     knoepfe.current.get(eintrag.id)?.focus()
   }
 
-  return (
-    <div className="wz-reiterleiste" role="tablist" aria-label={beschriftung} aria-orientation="horizontal">
+  const leiste = (
+    <div
+      ref={liste}
+      className={`wz-reiterleiste${anpassend ? ' wz-reiterleiste--anpassend' : ''}`}
+      role="tablist"
+      aria-label={beschriftung}
+      aria-orientation="horizontal"
+      onScroll={ueberlaufPruefen}
+    >
       {reiter.map((eintrag, index) => {
         const istAktiv = eintrag.id === aktiv
         return (
@@ -114,6 +169,19 @@ export function Reiterleiste({ idPraefix, beschriftung, reiter, aktiv, aufWechse
           </button>
         )
       })}
+    </div>
+  )
+
+  if (!anpassend) return leiste
+  return (
+    <div className="wz-reiterleiste-huelle">
+      {leiste}
+      {weiter ? (
+        // Außerhalb der `tablist` (eine Tabliste enthält nur Reiter), aber in der Tab-Reihenfolge.
+        <div className="wz-reiterleiste__weiter">
+          <SchaltflaecheSymbol name="caret-right" beschriftung={t('reiter_weitere')} aufKlick={zumNaechstenVerdecktenChip} />
+        </div>
+      ) : null}
     </div>
   )
 }

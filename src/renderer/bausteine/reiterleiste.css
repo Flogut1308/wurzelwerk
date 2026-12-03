@@ -66,3 +66,80 @@
   white-space: nowrap;
   border: 0;
 }
+
+/*
+ * Anpassende Fassung (AP-1.30 PR 15c-2, Artboard 1d, docs/80 §33 V-130-15-chips, -weiter-knopf): nur mit
+ * der Prop `anpassend` (Hülle `.wz-reiterleiste-huelle`) und nur unter 1100 px (Bereichsschreibweise wie
+ * `schmales-fenster.ts`) wird die Leiste zur horizontal scrollbaren Chip-Reihe: runde Chips
+ * (`--wz-radius-voll`), Höhe = Trefferfläche (32 px; das Design zeigt 30 px, auf das 4-px-Raster
+ * gerundet), aktiv = Akzentfläche. Der Knopf „›" liegt rechts über der Reihe und verdeckt den
+ * abgeschnittenen Chip; im breiten Fenster ist er verborgen und die Hülle nimmt nicht am Layout teil.
+ */
+
+.wz-reiterleiste-huelle {
+  display: contents;
+}
+
+.wz-reiterleiste__weiter {
+  display: none;
+}
+
+@media (width < 1100px) {
+  .wz-reiterleiste-huelle {
+    display: block;
+    position: relative;
+    background: var(--wz-flaeche-erhoben);
+    border-bottom: 1px solid var(--wz-rahmen-fein);
+  }
+
+  .wz-reiterleiste--anpassend {
+    align-items: center;
+    gap: var(--wz-abstand-8);
+    padding: var(--wz-abstand-8) var(--wz-abstand-16);
+    overflow-x: auto;
+    scrollbar-width: none;
+    background: transparent;
+    border-bottom: 0;
+  }
+
+  .wz-reiterleiste--anpassend::-webkit-scrollbar {
+    display: none;
+  }
+
+  .wz-reiterleiste--anpassend .wz-reiterleiste__reiter {
+    flex: none;
+    white-space: nowrap;
+    padding: 0 var(--wz-abstand-16);
+    border: 1px solid var(--wz-rahmen-fein);
+    border-radius: var(--wz-radius-voll);
+    background: var(--wz-flaeche-basis);
+    color: var(--wz-text-sekundaer);
+    font-weight: 400;
+  }
+
+  .wz-reiterleiste--anpassend .wz-reiterleiste__reiter:hover:not(.wz-reiterleiste__reiter--aktiv) {
+    background: var(--wz-flaeche-hover);
+  }
+
+  .wz-reiterleiste--anpassend .wz-reiterleiste__reiter--aktiv {
+    border-color: var(--wz-akzent-basis);
+    background: var(--wz-akzent-basis);
+    color: var(--wz-akzent-auf-akzent);
+    font-weight: 600;
+  }
+
+  .wz-reiterleiste__weiter {
+    display: flex;
+    align-items: center;
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    padding: 0 var(--wz-abstand-16) 0 var(--wz-abstand-8);
+    background: var(--wz-flaeche-erhoben);
+  }
+
+  .wz-reiterleiste__weiter .wz-schaltflaeche {
+    border-radius: var(--wz-radius-voll);
+  }
+}

@@ -337,6 +337,7 @@ export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen, au
               />
               <Reiterleiste
                 idPraefix={ID_PRAEFIX}
+                anpassend
                 beschriftung={t('reiterleiste_beschriftung')}
                 reiter={reiterleisteReiter(abfrage.data, (reiter) => t(reiterSchluessel(reiter)))}
                 aktiv={reiterDomId(aktiv)}
