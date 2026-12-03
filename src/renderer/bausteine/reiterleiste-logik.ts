@@ -33,16 +33,18 @@ export function rechtsAbgeschnitten(masse: Scrollmasse): boolean {
 }
 
 /**
- * Neues `scrollLeft`, damit der nächste (nicht vollständig sichtbare) Chip rechts ganz sichtbar wird;
+ * `reserveRechts`: Breite des Knopfs „›" über dem rechten Rand (px). Neues `scrollLeft`, damit der nächste (nicht vollständig sichtbare) Chip rechts ganz sichtbar wird;
  * ist er breiter als der sichtbare Bereich, steht seine linke Kante links. Bleibt nur Innenabstand
  * rechts, geht es ans Ende. `null`, wenn nichts abgeschnitten ist (Ende erreicht, oder alles passt). Das Ziel wird in `0…maxScrollLinks` geklemmt.
  */
-export function scrollZielZumNaechstenChip(masse: Scrollmasse, chips: readonly ChipMass[]): number | null {
+export function scrollZielZumNaechstenChip(masse: Scrollmasse, chips: readonly ChipMass[], reserveRechts = 0): number | null {
   if (!rechtsAbgeschnitten(masse)) return null
-  const sichtbarBis = masse.scrollLeft + masse.clientWidth
+  // Rechts liegt der Knopf „›" über der Reihe: dort endet der nutzbare sichtbare Bereich.
+  const sichtbareBreite = masse.clientWidth - reserveRechts
+  const sichtbarBis = masse.scrollLeft + sichtbareBreite
   const verdeckt = chips.find((chip) => chip.links + chip.breite > sichtbarBis + ABSCHNITT_TOLERANZ)
   // Nur noch Innenabstand rechts vom letzten Chip übrig: ganz ans Ende, damit „›" verschwindet.
   if (verdeckt === undefined) return maxScrollLinks(masse)
-  const ziel = Math.min(verdeckt.links + verdeckt.breite - masse.clientWidth, verdeckt.links)
+  const ziel = Math.min(verdeckt.links + verdeckt.breite - sichtbareBreite, verdeckt.links)
   return Math.min(maxScrollLinks(masse), Math.max(0, ziel))
 }

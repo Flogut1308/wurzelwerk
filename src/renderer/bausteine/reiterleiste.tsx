@@ -75,18 +75,27 @@ export function Reiterleiste({ idPraefix, beschriftung, reiter, aktiv, aufWechse
   const { t } = useTranslation('allgemein')
   const knoepfe = useRef(new Map<string, HTMLButtonElement>())
   const liste = useRef<HTMLDivElement>(null)
+  const weiterRef = useRef<HTMLDivElement>(null)
   const [weiter, setWeiter] = useState(false)
+  /** Breite des Knopfs „›" (0 = nicht da): Reserve für Scrollziel und `scroll-padding-inline-end`. */
+  const [weiterBreite, setWeiterBreite] = useState(0)
 
   /** Liest die Maße des Scrollbereichs und setzt, ob der Knopf „›" gebraucht wird (nur `anpassend`). */
   const ueberlaufPruefen = useCallback(() => {
     const knoten = liste.current
     if (knoten === null || !anpassend) return
-    setWeiter(rechtsAbgeschnitten({ scrollWidth: knoten.scrollWidth, clientWidth: knoten.clientWidth, scrollLeft: knoten.scrollLeft }))
-  }, [anpassend])
+    const abgeschnitten = rechtsAbgeschnitten({ scrollWidth: knoten.scrollWidth, clientWidth: knoten.clientWidth, scrollLeft: knoten.scrollLeft })
+    // Der Knopf „›" verschwindet am Ende: hatte er den Fokus (Tab, dann Enter/Leertaste), ginge dieser auf
+    // body verloren (WCAG 2.4.3) — er wechselt vorher auf den aktiven Reiter (tabIndex 0). Ausgehängt statt
+    // gesperrt, weil ein gesperrter Knopf ohne Funktion nur Platz und Tab-Stopp belegte.
+    if (!abgeschnitten && weiterRef.current?.contains(document.activeElement) === true) knoepfe.current.get(aktiv)?.focus({ preventScroll: true })
+    setWeiter(abgeschnitten)
+  }, [anpassend, aktiv])
 
   // Nach jedem Rendern (Zähler und Beschriftungen ändern die Breite); `setState` mit gleichem Wert bricht ab.
   useLayoutEffect(() => {
     ueberlaufPruefen()
+    setWeiterBreite(weiterRef.current?.offsetWidth ?? 0)
   })
 
   // Fensterbreite ändert die Breite des Scrollbereichs, ohne dass die Leiste neu rendert.
@@ -113,7 +122,8 @@ export function Reiterleiste({ idPraefix, beschriftung, reiter, aktiv, aufWechse
       const rechteck = knoepfe.current.get(eintrag.id)?.getBoundingClientRect()
       return rechteck === undefined ? [] : [{ links: rechteck.left - basis, breite: rechteck.width }]
     })
-    const ziel = scrollZielZumNaechstenChip({ scrollWidth: knoten.scrollWidth, clientWidth: knoten.clientWidth, scrollLeft: knoten.scrollLeft }, chips)
+    const masse = { scrollWidth: knoten.scrollWidth, clientWidth: knoten.clientWidth, scrollLeft: knoten.scrollLeft }
+    const ziel = scrollZielZumNaechstenChip(masse, chips, weiterRef.current?.offsetWidth ?? 0)
     if (ziel !== null) knoten.scrollLeft = ziel
     ueberlaufPruefen()
   }
@@ -136,6 +146,7 @@ export function Reiterleiste({ idPraefix, beschriftung, reiter, aktiv, aufWechse
       aria-label={beschriftung}
       aria-orientation="horizontal"
       onScroll={ueberlaufPruefen}
+      style={weiterBreite > 0 ? { scrollPaddingInlineEnd: `${String(weiterBreite)}px` } : undefined}
     >
       {reiter.map((eintrag, index) => {
         const istAktiv = eintrag.id === aktiv
@@ -178,7 +189,7 @@ export function Reiterleiste({ idPraefix, beschriftung, reiter, aktiv, aufWechse
       {leiste}
       {weiter ? (
         // Außerhalb der `tablist` (eine Tabliste enthält nur Reiter), aber in der Tab-Reihenfolge.
-        <div className="wz-reiterleiste__weiter">
+        <div ref={weiterRef} className="wz-reiterleiste__weiter">
           <SchaltflaecheSymbol name="caret-right" beschriftung={t('reiter_weitere')} aufKlick={zumNaechstenVerdecktenChip} />
         </div>
       ) : null}
