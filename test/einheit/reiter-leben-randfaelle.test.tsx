@@ -7,7 +7,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../src/renderer/i18n/einrichten'
 import type { AppFehler } from '../../src/shared/fehler/app-fehler'
-import type { PersonDetailEreignis } from '../../src/shared/schemata/person-detail'
+import { nachJdn } from '../../src/core/datum/kalender'
+import type { PersonDetailAussageDatum, PersonDetailEreignis, PersonDetailLebensdatum } from '../../src/shared/schemata/person-detail'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -159,5 +160,63 @@ describe('ReiterLeben, Randfälle', () => {
     expect(name).not.toContain(lang)
     expect(name.length).toBeLessThan(lang.length)
     expect(container.textContent).toContain(lang)
+  })
+
+  function jahr(wert: number): PersonDetailAussageDatum {
+    return {
+      kalender: 'gregorian',
+      modifikator: 'exakt',
+      praezision: 'jahr',
+      wert1: String(wert),
+      wert2: null,
+      originaltext: null,
+      sort_von: nachJdn(wert, 1, 1, 'gregorian'),
+      sort_bis: nachJdn(wert, 12, 31, 'gregorian'),
+      zweitkalender: null,
+      zweitwert: null,
+      doppeljahr: null,
+    }
+  }
+
+  /** Geburt 1900 als Aussage, kein Tod. */
+  function mitGeburt1900(rest: Partial<LebenEingabe>): LebenEingabe {
+    const basis = eingabe({})
+    const geburt: PersonDetailLebensdatum = { ...(basis.lebensdaten[0] as PersonDetailLebensdatum), herkunft: 'aussage', aussage_id: 'a-geburt' } // Testdaten: erster Eintrag ist `geburtsdatum`
+    return {
+      ereignisse: rest.ereignisse ?? [],
+      grunddaten: [
+        {
+          praedikat: 'geburtsdatum',
+          wert: '1900',
+          konfidenz: null,
+          belegzahl: 0,
+          hat_widerspruch: false,
+          hatKonkurrierende: false,
+          aussagen: [
+            { aussage_id: 'a-geburt', wert: '1900', wert_text: null, wert_zahl: null, wert_ref_id: null, datum: jahr(1900), konfidenz: null, ist_bevorzugt: false, begruendung: null, unsicherheit: null, gueltig_von: null, gueltig_bis: null, belege: [] },
+          ],
+        },
+      ],
+      lebensdaten: [geburt, ...basis.lebensdaten.slice(1)],
+    }
+  }
+
+  it('13h: zwei Stationen im selben Jahr: Hinweis nennt die tatsächliche Regel (verschiedene Jahre)', () => {
+    zeige(eingabe({ ereignisse: [ereignis('a', { datum: jahr(1940) }), ereignis('b', { typ: 'umzug', datum: jahr(1940) })] }))
+    expect(container.querySelector('.wz-reiter-leben__achse')).toBeNull()
+    const hinweis = container.querySelector('.wz-reiter-leben__achse-hinweis')?.textContent ?? ''
+    expect(hinweis).toContain('verschiedenen Jahren')
+  })
+
+  it('13h: Geburt und eine spätere Station ergeben eine Achse ohne Hinweis', () => {
+    zeige(mitGeburt1900({ ereignisse: [ereignis('a', { datum: jahr(1940) })] }))
+    expect(container.querySelector('.wz-reiter-leben__achse')?.textContent).toContain('1900 – 1940')
+    expect(container.querySelector('.wz-reiter-leben__achse-hinweis')).toBeNull()
+  })
+
+  it('13h: Geburt und eine Station im selben Jahr: keine Achse, Hinweis', () => {
+    zeige(mitGeburt1900({ ereignisse: [ereignis('a', { datum: jahr(1900) })] }))
+    expect(container.querySelector('.wz-reiter-leben__achse')).toBeNull()
+    expect(container.querySelector('.wz-reiter-leben__achse-hinweis')).not.toBeNull()
   })
 })
