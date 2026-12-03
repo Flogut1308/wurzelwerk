@@ -215,6 +215,7 @@ export interface PersonDetailAussage {
   readonly wert_zahl: number | null
   readonly wert_ref_id: string | null
   readonly datum: PersonDetailAussageDatum | null
+  /** Konfidenz der Aussage; `null` = keine Angabe (nicht „unsicher", nicht 0). */
   readonly konfidenz: number | null
   readonly ist_bevorzugt: boolean
   readonly begruendung: string | null
@@ -263,7 +264,9 @@ export interface PersonDetailEreignis {
    * bei Aussagen; `null`, wenn keine Spalte gesetzt ist. `datum_wert1`/`datum_sort_von` bleiben (Lesesicht). */
   readonly datum: PersonDetailAussageDatum | null
   /** Konfidenz der Existenz-Aussage des Ereignisses mit kleinster `id` (dieselbe Auswahl wie
-   * `ereignis_existenz`); `null` ohne Existenz-Aussage (PR 13b). */
+   * `ereignis_existenz`) (PR 13b). `null` heißt „keine Angabe": entweder gibt es keine Existenz-Aussage, oder ihre
+   * Konfidenz ist nicht gesetzt. `null` ist NICHT „unsicher" und nicht 0 — der Reiter „Leben" zeigt dann keinen
+   * Sicherheitspunkt (§33 U-130-13-sammel-2 (d)). */
   readonly konfidenz: number | null
   readonly ort_name: string | null
   readonly beschreibung: string | null
