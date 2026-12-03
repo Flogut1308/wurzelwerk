@@ -608,6 +608,11 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
           test.afterAll(async () => {
             await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click()
             await expect(dialog).toHaveCount(0)
+            // Der Klick auf „Person löschen" hat den Inhaltsbereich gescrollt, und der Bereich behält seine Lage beim
+            // Reiterwechsel — zurück an den Anfang, damit die folgenden Motive (rechte Spalte, Orte) unverändert bleiben.
+            await editor.locator('.wz-person-bearbeiten__koerper').evaluate((knoten) => {
+              knoten.scrollTop = 0
+            })
           })
 
           for (const theme of ['hell', 'dunkel'] as const) {
