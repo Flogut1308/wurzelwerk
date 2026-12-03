@@ -26,6 +26,8 @@ export interface EditorRechteSpalteProps {
   readonly daten: PersonDetailAus
   /** Sprung zu einem offenen Punkt: Reiter wählen, Feld (sonst Inhaltsbereich) fokussieren. */
   readonly aufSprung: (reiter: ReiterId, feld: EditorFeld) => void
+  /** „Ganzen Verlauf öffnen“: Reiter „Verwaltung“ wählen, Fokus auf dessen Abschnitt „Verlauf“. */
+  readonly aufVerlaufOeffnen: () => void
 }
 
 /**
@@ -35,13 +37,13 @@ export interface EditorRechteSpalteProps {
  * (`editor-rechte-spalte-logik.ts`). Sichtbar ab 1100 px Fensterbreite (CSS); darunter ausgeblendet,
  * bis das Overlay „Zustand" kommt (Vorgaben §3.4, AP-1.30 PR 15).
  */
-export function EditorRechteSpalte({ personId, daten, aufSprung }: EditorRechteSpalteProps) {
+export function EditorRechteSpalte({ personId, daten, aufSprung, aufVerlaufOeffnen }: EditorRechteSpalteProps) {
   const { t } = useTranslation('profil')
   return (
     <aside className="wz-editor-rechte-spalte" aria-label={t('rechte_spalte_beschriftung')}>
       <Vollstaendigkeit daten={daten} />
       <OffenePunkte daten={daten} aufSprung={aufSprung} />
-      <Verlauf personId={personId} />
+      <Verlauf personId={personId} aufVerlaufOeffnen={aufVerlaufOeffnen} />
     </aside>
   )
 }
@@ -127,7 +129,7 @@ function punktMeldung(zeile: OffenerPunktZeile, t: BeschreibungUebersetzer): str
   return zeile.bezugName === null ? meldung : t('offener_punkt_mit_bezug', { meldung, name: zeile.bezugName })
 }
 
-function Verlauf({ personId }: { readonly personId: string }) {
+function Verlauf({ personId, aufVerlaufOeffnen }: { readonly personId: string; readonly aufVerlaufOeffnen: () => void }) {
   const { t, i18n } = useTranslation('profil')
   const abfrage = useJournalVerlauf({ grenze: VERLAUF_ABFRAGE_GRENZE, personId })
   // Adapter auf die einfache Übersetzerform (s. `menueUebersetzen` in `src/main/menue/menue.ts`).
@@ -160,6 +162,12 @@ function Verlauf({ personId }: { readonly personId: string }) {
             </li>
           ))}
         </ol>
+      )}
+      {zeilen.length === 0 ? null : (
+        // Verweisstil wie „erneut versuchen“ im Speicherstatus (kein `Schaltflaeche`: keine Knopffläche).
+        <button type="button" className="wz-editor-rechte-spalte__verweis" onClick={aufVerlaufOeffnen}>
+          {t('verlauf_ganzen_oeffnen')}
+        </button>
       )}
     </section>
   )

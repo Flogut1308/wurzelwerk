@@ -433,6 +433,7 @@
   "verlauf_titel": "Zuletzt geändert",
   "verlauf_leer": "Noch keine Änderungen an dieser Person.",
   "verlauf_fehler": "Der Verlauf lässt sich gerade nicht laden.",
+  "verlauf_ganzen_oeffnen": "Ganzen Verlauf öffnen",
   "verlauf_import_one": "Import · {{count}} Änderung",
   "verlauf_import_other": "Import · {{count}} Änderungen",
   "verlauf_import_ohne_anzahl": "Import",
