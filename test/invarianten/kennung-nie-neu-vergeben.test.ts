@@ -11,6 +11,11 @@
 // - K2: Property über beliebige Befehlsfolgen: nach vollständiger Rücknahme bekommt eine neue
 //       Person eine Kennung, die größer ist als JEDE je in der Folge gesehene.
 // - K3: undo + redo von person.anlegen stellt dieselbe Kennung wieder her.
+// - K4 (AP-1.30 PR 14P, docs/80 §33 V-130-14-bleibt): über Befehlsfolgen MIT `person.mitAngabenLoeschen` und
+//       `person.zumPlatzhalter` (`mitEntfernen: true`) behält jede Person ihre Kennung, solange sie existiert (der
+//       Platzhalter behält sie), und eine danach angelegte Person bekommt — ohne jede Rücknahme — eine Kennung,
+//       die größer ist als jede je gesehene (die Kennung einer gelöschten Person kommt nicht wieder).
+//       K2 läuft seit PR 14P ebenfalls mit `mitEntfernen: true`.
 import { afterAll, describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { vi } from 'vitest'
@@ -64,6 +69,20 @@ function alleKennungen(db: Db): readonly number[] {
     .flatMap((zeile) => (zeile.kennung === null ? [] : [zeile.kennung]))
 }
 
+/** Alle Personen mit Kennung, als (ID, Kennung). */
+function kennungenJeId(db: Db): readonly { readonly id: string; readonly kennung: number }[] {
+  return db
+    .prepare<[], { readonly id: string; readonly kennung: number | null }>('SELECT id, kennung FROM person ORDER BY id')
+    .all()
+    .flatMap((zeile) => (zeile.kennung === null ? [] : [{ id: zeile.id, kennung: zeile.kennung }]))
+}
+
+/** K4: gemessene Treffer mit `{ seed: 20261203, numRuns: 100 }` (AP-1.30 PR 14P). */
+const ENTFERNEN_MESSWERTE_K4: readonly (readonly ['befehl:person.mitAngabenLoeschen' | 'befehl:person.zumPlatzhalter', number])[] = [
+  ['befehl:person.mitAngabenLoeschen', 81],
+  ['befehl:person.zumPlatzhalter', 141],
+]
+
 describe('Invariante: eine vergebene Kennung wird nie neu vergeben (AP-1.34, E14)', () => {
   // AP-1.30 PR 4b: der Generator stellt `Date` über `vi.setSystemTime()` (Testuhr,
   // `_befehlsfolge-koaleszenz.ts`) — danach wieder die echte Uhr.
@@ -89,7 +108,7 @@ describe('Invariante: eine vergebene Kennung wird nie neu vergeben (AP-1.34, E14
 
   it('K2: nach beliebiger Befehlsfolge und vollständiger Rücknahme ist die nächste Kennung größer als jede je gesehene', () => {
     fc.assert(
-      fc.property(befehlsfolgeArbitrary(), (folge) => {
+      fc.property(befehlsfolgeArbitrary({ profil: 'bestand', mitEntfernen: true }), (folge) => {
         const db = neueTestDatenbank()
         try {
           const gesehen = new Set<number>()
@@ -129,6 +148,56 @@ describe('Invariante: eine vergebene Kennung wird nie neu vergeben (AP-1.34, E14
       // Fester Seed (CLAUDE.md §13); kleine Laufzahl wegen der Windows-CI-Laufzeit (s. undo-bitgleich.test.ts).
       { seed: 20260924, numRuns: 100 },
     )
+  }, 180_000)
+
+  it('K4: Entfernen — Kennung bleibt beim Platzhalter, eine gelöschte Kennung kommt nicht wieder', () => {
+    const zaehler = new Map<string, number>()
+    fc.assert(
+      fc.property(befehlsfolgeArbitrary({ profil: 'bestand', mitEntfernen: true }), (folge) => {
+        const db = neueTestDatenbank()
+        try {
+          const gesehen = new Set<number>()
+          // Kennung je Person-ID, sobald zum ersten Mal gesehen.
+          const kennungJeId = new Map<string, number>()
+          const zustand = neuerZustand()
+          const erste: AktionAnlegen = { art: 'anlegen', ein: { privat: 0, ist_platzhalter: 0 } }
+          for (const aktion of [erste, ...folge]) {
+            for (const zweig of aktionAusfuehren(db, zustand, aktion)) {
+              if (zweig === 'befehl:person.mitAngabenLoeschen' || zweig === 'befehl:person.zumPlatzhalter') {
+                zaehler.set(zweig, (zaehler.get(zweig) ?? 0) + 1)
+              }
+            }
+            for (const { id, kennung } of kennungenJeId(db)) {
+              const frueher = kennungJeId.get(id)
+              if (frueher === undefined) {
+                // Neu: größer als jede je gesehene — auch als die einer inzwischen gelöschten Person.
+                if (gesehen.size > 0) {
+                  expect(kennung).toBeGreaterThan(Math.max(...gesehen))
+                }
+                kennungJeId.set(id, kennung)
+              } else {
+                expect(kennung, `Kennung der Person ${id}`).toBe(frueher)
+              }
+              gesehen.add(kennung)
+            }
+          }
+          const { id } = fuehreAus(db, 'person.anlegen', { privat: 0, ist_platzhalter: 0 })
+          const neu = kennungVon(db, id)
+          if (neu === null || neu === undefined) {
+            throw new Error('person.anlegen hat keine Kennung vergeben.')
+          }
+          expect(neu).toBeGreaterThan(Math.max(...gesehen))
+        } finally {
+          db.close()
+        }
+      }),
+      { seed: 20261203, numRuns: 100 },
+    )
+    // Deckung (ADR-009-Nachtrag): je die Hälfte des gemessenen Werts mit diesem Seed/`numRuns` (Messwert in
+    // `ENTFERNEN_MESSWERTE_K4`), sonst prüfte K4 das Entfernen nicht.
+    for (const [zweig, gemessen] of ENTFERNEN_MESSWERTE_K4) {
+      expect(zaehler.get(zweig) ?? 0, zweig).toBeGreaterThanOrEqual(Math.floor(gemessen / 2))
+    }
   }, 180_000)
 
   it('K3: undo + redo von person.anlegen stellt dieselbe Kennung wieder her', () => {
