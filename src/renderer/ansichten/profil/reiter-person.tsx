@@ -799,7 +799,7 @@ function KurzbeschreibungAngabe({ personId, aussage, idPraefix }: Kurzbeschreibu
   return (
     <div className="wz-reiter-person__angabe">
       <Formularfeld beschriftung={angabeBeschriftung(KURZBESCHREIBUNG_PRAEDIKAT, t)} {...optionalerFehler(fehlerText(schreiber.fehler, t, tFehler))}>
-        <Textfeld id={`${idPraefix}-feld-kurzbeschreibung`} wert={entwurf} aufAenderung={setEntwurf} aufVerlassen={verlassen} />
+        <Textfeld id={editorFeldId(idPraefix, 'kurzbeschreibung')} wert={entwurf} aufAenderung={setEntwurf} aufVerlassen={verlassen} />
       </Formularfeld>
     </div>
   )

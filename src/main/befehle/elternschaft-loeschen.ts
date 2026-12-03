@@ -15,5 +15,6 @@ export function elternschaftLoeschen(tx: Tx, ein: ElternschaftLoeschenEin): null
   }
   beziehungRepo.elternschaftLoeschen(tx, ein.id)
   aussageRepo.loeschenNachSubjekt(tx, 'elternschaft', ein.id)
+  aussageRepo.anhaengeLoeschen(tx, 'elternschaft', ein.id)
   return null
 }

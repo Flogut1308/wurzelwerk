@@ -3,11 +3,8 @@
 // ab; die Existenz-Aussage (polymorph, kein FK-`CASCADE`, E-7) muss manuell entfernt werden (s.
 // `elternschaft-loeschen.ts`-Kommentar).
 //
-// Notiz (hueter-Review PR #83, außerhalb AP-1.12-Scope): `medium_zuordnung.subjekt_id` ist
-// ebenfalls polymorph ohne FK-CASCADE und referenziert u. a. `ereignis` — beim Löschen eines
-// Ereignisses bleibt eine zugeordnete `medium_zuordnung`-Zeile darum verwaist. `medium_zuordnung`
-// existiert in diesem Arbeitspaket noch über keinen Schreibbefehl; wird bei der Einführung eines
-// Medien-Befehls (eigenes AP) nachgezogen, nicht hier.
+// Anhänge (`feld_wert`, `medium_zuordnung`; ebenfalls polymorph ohne FK-CASCADE) räumt
+// `aussageRepo.anhaengeLoeschen` ab (U-130-12-sammel 12k).
 import type { EreignisLoeschenEin } from '../../shared/schemata/befehle'
 import { WurzelFehler } from '../../shared/fehler/wurzel-fehler'
 import { datensatzExistiert, type Tx } from '../repositories/basis'
@@ -20,5 +17,6 @@ export function ereignisLoeschen(tx: Tx, ein: EreignisLoeschenEin): null {
   }
   ereignisRepo.loeschen(tx, ein.id)
   aussageRepo.loeschenNachSubjekt(tx, 'ereignis', ein.id)
+  aussageRepo.anhaengeLoeschen(tx, 'ereignis', ein.id)
   return null
 }
