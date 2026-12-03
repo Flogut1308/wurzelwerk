@@ -359,6 +359,33 @@ const NEUE_MINDESTTREFFER: readonly (readonly [Zaehlschluessel, number])[] = [
   ['uebernehmen.randleerraumAltbestand.bereinigt', 1],
   ['ablehnung.uebernehmen.artLeer', 4],
   ['ablehnung.uebernehmen.fremdLeer', 4],
+  // AP-1.30 PR 14P (Prüfpfad-Folge zu #227, docs/80 §33 V-130-14-befehle, -kante, -platzhalter-bleibt, -undo),
+  // `mitEntfernen: true` (`_befehlsfolge-entfernen.ts`), am Stand vor dem Befehl gemessen (Messwert in Klammern,
+  // Schwelle je die Hälfte, abgerundet): `person.mitAngabenLoeschen` (245) bzw. `person.zumPlatzhalter` (226,
+  // Befehl nach `entfernenArt()` auf dem Modellzustand); gelöscht mit Angaben (235), mit eigenem Ereignis (90), mit
+  // einem eigenen Ereignis in zwei Rollen (53, keine Kante); zum Platzhalter mit Angaben (146), mit eigenem Ereignis
+  // (58), einzige Kante ein geteiltes Ereignis (75), war schon Platzhalter (165), ohne Restangaben als No-op ohne
+  // Transaktion und mit bitgleichem Bestand (77); Ablehnungen des jeweils anderen Befehls mit bitgleichem Bestand:
+  // `KONFLIKT_PERSON_HAT_BEZIEHUNGEN` (46), `KONFLIKT_PERSON_OHNE_BEZIEHUNGEN` (100).
+  // Die Einschübe stehen höchstens sechs Stellen vor dem Ende der Folge (`ENTFERNEN_STELLE_MAX`): uniform über die
+  // ganze Folge verteilt entfernten sie früh die meisten Personen und drückten 13 Bestandszähler unter ihre Schwelle
+  // (gemessen; u. a. `beteiligung.loeschen` 9, `person.loeschen` 37, `demote` 64). Die übrige Folge bleibt Zug um
+  // Zug dieselbe (`befehlsfolge-entfernen-einflechtung.test.ts`); Nebenwirkungen gegenüber dem Stand vor diesem PR,
+  // alle über ihrer Schwelle: u. a. `nachruecken` 4 → 3 (Schwelle 3), `beteiligung.loeschen` 16 → 14 (11),
+  // `ereignis.aendern` 25 → 21 (19), `name.loeschen` 21 → 18 (14), `negativbefund.loeschen` 15 → 14 (10),
+  // `partnerschaft.anlegen` 59 → 56 (44), `demote` 105 → 95 (68), `ereignis.anlegen` 160 → 335 (Vorläufe).
+  ['befehl:person.mitAngabenLoeschen', 122],
+  ['befehl:person.zumPlatzhalter', 113],
+  ['entfernen.loeschen.mitAngaben', 117],
+  ['entfernen.loeschen.eigenesEreignis', 45],
+  ['entfernen.loeschen.zweiRollen', 26],
+  ['entfernen.platzhalter.mitAngaben', 73],
+  ['entfernen.platzhalter.eigenesEreignis', 29],
+  ['entfernen.platzhalter.nurGeteiltesEreignis', 37],
+  ['entfernen.platzhalter.warPlatzhalter', 82],
+  ['entfernen.platzhalter.noop', 38],
+  ['ablehnung.entfernen.hatBeziehungen', 23],
+  ['ablehnung.entfernen.ohneBeziehungen', 50],
 ]
 
 const zaehler = new Map<Zaehlschluessel, number>()
@@ -385,7 +412,9 @@ describe('Invariante: Undo(Aktion) stellt den Datenbestand bitgleich wieder her 
       // Namensbefehle (`befehlsfolge-namensteile-einflechtung.test.ts`).
       // `mitUebernehmen` (AP-1.30 PR 11-0b): ebenso, danach eingeflochten 2–4 Aufrufe von
       // `namensform.uebernehmen` (`befehlsfolge-uebernehmen-einflechtung.test.ts`).
-      fc.property(befehlsfolgeArbitrary({ profil: 'bestand', mitTeilWechsel: true, mitNamensteilen: true, mitUebernehmen: true }), (folge) => {
+      // `mitEntfernen` (AP-1.30 PR 14P): ebenso, zuletzt eingeflochten 3–6 Aufrufe von `person.mitAngabenLoeschen`
+      // bzw. `person.zumPlatzhalter` samt Vorläufen und Ablehnungen (`befehlsfolge-entfernen-einflechtung.test.ts`).
+      fc.property(befehlsfolgeArbitrary({ profil: 'bestand', mitTeilWechsel: true, mitNamensteilen: true, mitUebernehmen: true, mitEntfernen: true }), (folge) => {
         const db = neueTestDatenbank()
         try {
           const schnappschuesse: string[] = [kanonischerAbzug(db)]
