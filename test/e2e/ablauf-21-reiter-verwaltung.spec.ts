@@ -264,4 +264,39 @@ test.describe('Ablauf 21 — Reiter Verwaltung: Kennung, Herkunft, Verlauf, Lös
     await expect(fenster.locator('[role="row"]:has-text("Paula Solo")')).toBeVisible()
     expect((await detail(neu)).kopf.anzeigename).toContain('Paula')
   })
+  test('Lage ändert sich bei offenem Dialog: Bestätigen meldet den Konflikt im Dialog, nichts wird gelöscht', async () => {
+    test.setTimeout(90_000)
+    // Der vorige Test hat Editor und Profil mit dem Löschen schon geschlossen.
+    await expect(editor()).toHaveCount(0)
+
+    const solo = z.object({ id: z.string() }).parse(await aufrufen('befehl:person.anlegen', { privat: 0, ist_platzhalter: 0, geschlecht: 'M' })).id
+    await aufrufen('befehl:name.anlegen', { personId: solo, typ: 'geburtsname', vornamen: 'Quirin', nachname: 'Konflikt' })
+    expect((await detail(solo)).entfernen_art).toBe('loeschen')
+    await expect(fenster.locator('[role="row"]:has-text("Quirin Konflikt")')).toBeVisible()
+
+    await editorOeffnen('Quirin Konflikt')
+    await loeschenKnopf().click()
+    const dialog = loeschenDialog()
+    await expect(dialog).toContainText('Quirin Konflikt und alle Angaben zu ihr werden gelöscht.')
+
+    // Hinter dem offenen Dialog bekommt die Person eine Kante: der bestätigte Fall (Löschen) gilt nicht mehr.
+    await aufrufen('befehl:elternschaft.anlegen', { elternteilId: ernaId, kindId: solo, typ: 'biologisch', konfidenz: 3 })
+    const vorher = await detail(solo)
+    expect(vorher.entfernen_art).toBe('zum_platzhalter')
+
+    await dialog.getByRole('button', { name: 'Löschen', exact: true }).click()
+    const fehler = dialog.getByRole('alert')
+    await expect(fehler).toContainText('Person ist mit anderen verbunden')
+    await expect(fehler).toContainText('Zum Platzhalter machen')
+    // Der Dialog bleibt, und er tut nichts anderes als bestätigt: weder gelöscht noch zum Platzhalter gemacht.
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('Quirin Konflikt und alle Angaben zu ihr werden gelöscht.')
+    expect(await detail(solo)).toEqual(vorher)
+    expect(vorher.kopf.ist_platzhalter).toBe(false)
+    expect(vorher.namen.length).toBeGreaterThan(0)
+
+    await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(await detail(solo)).toEqual(vorher)
+  })
 })
