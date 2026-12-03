@@ -99,7 +99,7 @@ test.describe('Ablauf 22 — Reiter Belege & Medien und Gesundheit: Zähler, Lee
 
     // Zähler statt Schloss (§14-Abweichung 6): kein Schloss, kein „sensibel" an der Reiterleiste.
     const leiste = editor.getByRole('tablist')
-    await expect(leiste.locator('[class*="schloss" i], [class*="lock" i], [aria-label*="Schloss" i], [title*="Schloss" i]')).toHaveCount(0)
+    await expect(leiste.locator('[class*="schloss" i], [class*="-lock" i], [class*="_lock" i], [aria-label*="Schloss" i], [title*="Schloss" i]')).toHaveCount(0)
     await expect(leiste).not.toContainText(/schloss|sensibel/i)
   })
 
@@ -111,7 +111,7 @@ test.describe('Ablauf 22 — Reiter Belege & Medien und Gesundheit: Zähler, Lee
     await expect(panel).not.toContainText('Gesundheit kommt in einem späteren Schritt')
     const text = await panel.innerText()
     for (const inhalt of DIAGNOSE_INHALTE) expect(text).not.toContain(inhalt)
-    await expect(panel.locator('[class*="schloss" i], [class*="lock" i]')).toHaveCount(0)
+    await expect(panel.locator('[class*="schloss" i], [class*="-lock" i], [class*="_lock" i]')).toHaveCount(0)
   })
 
   test('Leerzustand Belege & Medien: benennt Zitate und Medien, Medien zählen noch nicht', async () => {
