@@ -63,6 +63,7 @@ const PHOSPHOR_QUELLNAME: Readonly<Record<Exclude<SymbolName, 'trauung' | 'beerd
   'warning-circle': 'warning-circle',
   x: 'x',
   check: 'check',
+  'caret-right': 'caret-right',
 }
 
 function curlText(url: string): string {
