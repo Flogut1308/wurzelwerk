@@ -5,13 +5,15 @@ import { _electron as electron, expect, test, type Locator } from '@playwright/t
 import { z } from 'zod'
 
 /**
- * A-07, M-08, AP-1.30 PR 14b (docs/80 §33 V-130-14-medien-zaehler, §14-Abweichung 6), langsames Gate: die Reiter
+ * A-07, M-08, AP-1.30 PR 14b (docs/80 §33 V-130-14-medien-zaehler / V-130-14-design-review (6), V-130-7-zaehler), langsames Gate: die Reiter
  * „Belege & Medien" und „Gesundheit" über die echte App, mit dem Erna/Walter-Import (Walter trägt zwei Diagnosen
  * und zwei Risikofaktoren).
  *
  * - Reiterzähler Gesundheit = Diagnosen + Risikofaktoren aus `abfrage:person.detail` (nur die Zahl).
  * - Reiterzähler Belege & Medien = `belege_anzahl` aus `abfrage:person.detail` (Medien zählen bis AP-1.31b 0).
- * - Kein Schloss und kein „sensibel"-Zeichen an der Reiterleiste (Zähler statt Schloss).
+ * - Kein Schloss und kein „sensibel"-Zeichen an der Reiterleiste (Zähler statt Schloss). Wirksam prüfen dabei nur
+ *   Text und `aria-label`/`title`: `Symbol` rendert nur `wz-symbol wz-symbol--N` mit `aria-hidden`, ohne Namen — ein
+ *   Klassen-Selektor könnte ein Schloss-Symbol nie treffen und steht darum nicht im Test.
  * - Leerzustand je Reiter benennt, was der Zähler zählt; der Paneltext nennt keinen Diagnose-Inhalt (M-08).
  *
  * Daten über `window.wurzelwerk.aufrufen`; Zusicherungen an DOM-State und `abfrage:*`-Ergebnisse (kein Log-Lesen).
@@ -25,7 +27,23 @@ const DetailSchema = z.object({
 })
 
 /** Inhalte der Gesundheitsangaben aus der Fixture — dürfen in keinem Reitertext stehen (M-08). */
-const DIAGNOSE_INHALTE = ['Staublunge', 'Herzen', 'Bergbau', 'Steinkohle', 'Zollverein', 'rauchen', 'Rauchen', 'atemwege', 'herz_kreislauf']
+const DIAGNOSE_INHALTE = [
+  'Staublunge',
+  'Herzen',
+  'Herzinfarkt',
+  'Bergbau',
+  'Steinkohle',
+  'Zollverein',
+  'rauchen',
+  'Rauchen',
+  'Geraucht',
+  'geraucht',
+  'beruf_exposition',
+  'Onkel Paul',
+  'atemwege',
+  'herz_kreislauf',
+  'todesursache',
+]
 
 test.describe('Ablauf 22 — Reiter Belege & Medien und Gesundheit: Zähler, Leerzustand, M-08', () => {
   const einstiegFehlt = !existsSync(HAUPTPROZESS_EINSTIEG)
@@ -97,9 +115,9 @@ test.describe('Ablauf 22 — Reiter Belege & Medien und Gesundheit: Zähler, Lee
     await expect(reiter(/^Gesundheit/).locator('.wz-zaehler')).toHaveText(String(gesundheitErwartet))
     await expect(reiter(/^Belege & Medien/).locator('.wz-zaehler')).toHaveText(String(detail.belege_anzahl))
 
-    // Zähler statt Schloss (§14-Abweichung 6): kein Schloss, kein „sensibel" an der Reiterleiste.
+    // Zähler statt Schloss (V-130-14-design-review (6)): kein Schloss, kein „sensibel" an der Reiterleiste.
     const leiste = editor.getByRole('tablist')
-    await expect(leiste.locator('[class*="schloss" i], [class*="-lock" i], [class*="_lock" i], [aria-label*="Schloss" i], [title*="Schloss" i]')).toHaveCount(0)
+    await expect(leiste.locator('[aria-label*="Schloss" i], [title*="Schloss" i]')).toHaveCount(0)
     await expect(leiste).not.toContainText(/schloss|sensibel/i)
   })
 
@@ -111,7 +129,7 @@ test.describe('Ablauf 22 — Reiter Belege & Medien und Gesundheit: Zähler, Lee
     await expect(panel).not.toContainText('Gesundheit kommt in einem späteren Schritt')
     const text = await panel.innerText()
     for (const inhalt of DIAGNOSE_INHALTE) expect(text).not.toContain(inhalt)
-    await expect(panel.locator('[class*="schloss" i], [class*="-lock" i], [class*="_lock" i]')).toHaveCount(0)
+    await expect(panel.locator('[aria-label*="Schloss" i], [title*="Schloss" i]')).toHaveCount(0)
   })
 
   test('Leerzustand Belege & Medien: benennt Zitate und Medien, Medien zählen noch nicht', async () => {
