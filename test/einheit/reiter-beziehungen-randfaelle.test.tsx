@@ -154,4 +154,29 @@ describe('ReiterBeziehungen — Randfälle (Sammel-PR)', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     expect(document.activeElement?.id).toBe('person-bearbeiten-feld-kinder')
   })
+
+  it('12h: zwei Kanten zur selben Person tragen unterscheidbare Namen (Platz bzw. Typ)', () => {
+    zeige({
+      beziehungen: [
+        beziehung({ person_id: 'v', anzeigename: 'Friedrich', richtung: 'elternteil', geschlecht: 'M', kante_id: 'e-1', kantentyp: 'biologisch' }),
+        beziehung({ person_id: 'v', anzeigename: 'Friedrich', richtung: 'elternteil', geschlecht: 'M', kante_id: 'e-2', kantentyp: 'adoptiv' }),
+        beziehung({ person_id: 'k', anzeigename: 'Anna', richtung: 'kind', kante_id: 'e-3', kantentyp: 'biologisch' }),
+        beziehung({ person_id: 'k', anzeigename: 'Anna', richtung: 'kind', kante_id: 'e-4', kantentyp: 'stief' }),
+        beziehung({ person_id: 'm', anzeigename: 'Martin', richtung: 'kind', kante_id: 'e-5', kantentyp: 'biologisch' }),
+      ],
+      geschwister: [],
+      partnerschaften: [],
+      kinder_ohne_partnerschaft: ['k', 'm'],
+    })
+    const trennen = Array.from(document.querySelectorAll('button'))
+      .map((k) => k.getAttribute('aria-label') ?? '')
+      .filter((name) => name.startsWith('Trennen:'))
+    const typ = Array.from(document.querySelectorAll('select')).map((k) => k.getAttribute('aria-label') ?? '')
+    expect(new Set(trennen).size).toBe(trennen.length)
+    expect(new Set(typ).size).toBe(typ.length)
+    // Eindeutige Personen behalten den schlichten Namen (bestehende Namen für e2e und Bedienhilfen).
+    expect(trennen).toContain('Trennen: Martin')
+    expect(trennen).toContain('Trennen: Anna (biologisch)')
+    expect(trennen).toContain('Trennen: Anna (Stiefkind)')
+  })
 })
