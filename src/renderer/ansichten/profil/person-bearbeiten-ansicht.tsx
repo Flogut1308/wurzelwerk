@@ -212,7 +212,11 @@ export function PersonBearbeitenAnsicht({ personId, aufFertig, aufSchliessen, au
   const zustandSchliessen = () => {
     const von = zustand?.von
     setZustand(null)
-    if (von !== undefined) document.getElementById(von === 'knopf' ? ZUSTAND_KNOPF_ID : ZUSTAND_LEISTE_ID)?.focus()
+    if (von === undefined) return
+    // Die Leiste existiert nur bei offenen Punkten: fiel ihre Zahl bei offenem Overlay auf 0, weicht der
+    // Fokus auf den Knopf „Zustand" aus (U-130-15b-fokus-leiste) statt auf body zu landen.
+    const ziel = (von === 'leiste' ? document.getElementById(ZUSTAND_LEISTE_ID) : null) ?? document.getElementById(ZUSTAND_KNOPF_ID)
+    ziel?.focus()
   }
   /** Sprung aus dem Overlay: erst das Overlay schließen (ohne Fokusrückgabe), dann springen. */
   const ausOverlay = <A extends unknown[]>(sprungziel: (...argumente: A) => void) => (...argumente: A) => {
