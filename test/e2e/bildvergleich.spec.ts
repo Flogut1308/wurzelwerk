@@ -634,6 +634,35 @@ test.describe('Bildvergleich — Referenzmotive (AP-1.25)', () => {
           }
         })
 
+        // AP-1.30 PR 15b (V-130-15-overlay, Artboard 1d): Overlay „Zustand" im schmalen Fenster (1000 px), geöffnet
+        // über den Knopf im Kopf, als Seitenschublade über dem Reiter Person. NEU, nur Standarddichte. Die
+        // Verlaufszeiten („gerade eben"/„vor n Minuten") hängen an der Laufzeit des Runners und sind maskiert.
+        test.describe('Overlay „Zustand" (1000 px) — hell und dunkel', () => {
+          let overlay: ReturnType<typeof fenster.getByRole>
+
+          test.beforeAll(async () => {
+            await reiterWaehlen(/^Person/)
+            await editor.getByRole('button', { name: 'Zustand', exact: true }).click()
+            overlay = fenster.getByRole('dialog', { name: 'Zustand der Person', exact: true })
+            await expect(overlay).toBeVisible()
+            await expect(overlay.locator('[data-kernangabe]').first()).toBeVisible()
+            await expect(overlay.locator('.wz-editor-rechte-spalte__verlauf-eintrag').first()).toBeAttached()
+          })
+
+          test.afterAll(async () => {
+            await fenster.keyboard.press('Escape')
+            await expect(overlay).toHaveCount(0)
+          })
+
+          for (const theme of ['hell', 'dunkel'] as const) {
+            test(`person-bearbeiten-zustand-overlay-${theme}`, async () => {
+              await aufnahme(fenster, `person-bearbeiten-zustand-overlay-${theme}`, theme, 'standard', undefined, [
+                overlay.locator('.wz-editor-rechte-spalte__zeit'),
+              ])
+            })
+          }
+        })
+
         // AP-1.30 PR 8: rechte Spalte „Zustand" (Vollständigkeit, offene Punkte, Verlauf) bei 1280 px.
         // Walter: Kernangaben mit gemischten Zuständen, offene Punkte (Sterbeort, Eltern, Kind ohne
         // Partnerschaft mit Namen). Die Verlaufszeiten („gerade eben"/„vor n Minuten") hängen an der
