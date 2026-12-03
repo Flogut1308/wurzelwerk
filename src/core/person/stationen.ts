@@ -3,6 +3,7 @@
 // Alle Zeiten sind JDN (Datumskern). Offene Ränder (`vor`/`nach`) tragen die Sentinels aus
 // `datum/typen.ts`; sie werden nie als Anker oder Achsengrenze verwendet und nie verrechnet,
 // sondern über die Flags `offenAnfang`/`offenEnde` ausgedrückt (kein NaN, kein Infinity).
+import { vonJdn } from '../datum/kalender'
 import type { Modifikator } from '../datum/typen'
 import { DATUMS_PRAEDIKATE } from './datums-wert'
 import { EXISTENZ_PRAEDIKAT, KURZBESCHREIBUNG_PRAEDIKAT } from './praedikate'
@@ -42,6 +43,12 @@ function ankerEnde(i: ZeitIntervall): number {
   return i.modifikator === 'nach' ? i.sortVon : i.sortBis
 }
 
+/** Jahr eines JDN (proleptisch-gregorianisch wie die Sortierwerte). */
+function jahrVon(jdn: number): number {
+  return vonJdn(jdn, 'gregorian').jahr
+}
+
+// Schleife statt `Math.min(...liste)`: der Spread-Aufruf scheitert bei sehr vielen Stationen an der Stack-Grenze.
 export function lebensachse(ein: {
   readonly geburt: ZeitIntervall | null
   readonly tod: ZeitIntervall | null
@@ -57,7 +64,8 @@ export function lebensachse(ein: {
     if (datiert.length === 0) {
       return null
     }
-    von = Math.min(...datiert.map(ankerAnfang))
+    von = Infinity
+    for (const s of datiert) von = Math.min(von, ankerAnfang(s))
     grenzeVon = 'stationen'
   }
   let bis: number
@@ -69,11 +77,20 @@ export function lebensachse(ein: {
     if (datiert.length === 0) {
       return null
     }
-    bis = Math.max(...datiert.map(ankerEnde))
+    bis = -Infinity
+    for (const s of datiert) bis = Math.max(bis, ankerEnde(s))
     grenzeBis = 'stationen'
   }
   if (!(von < bis)) {
     return null
+  }
+  // Ein Rand aus den Stationen und nur eine datierte Station bzw. ein einziges Jahr: die Achse wäre diese Station
+  // selbst („1974 – 1974", volle Breite) und sagt nichts über ein Leben — dann keine Achse (§33 V-130-13-achse, 13g).
+  if (grenzeVon === 'stationen' || grenzeBis === 'stationen') {
+    const nurEineStation = grenzeVon === 'stationen' && grenzeBis === 'stationen' && datiert.length < 2
+    if (nurEineStation || jahrVon(von) === jahrVon(bis)) {
+      return null
+    }
   }
   return { von, bis, grenzeVon, grenzeBis }
 }
@@ -82,7 +99,8 @@ const UNSCHARF: readonly Modifikator[] = ['etwa', 'geschaetzt', 'berechnet', 'zw
 
 export function zeitspur(intervall: ZeitIntervall, achse: Lebensachse): Zeitspur {
   const laenge = achse.bis - achse.von
-  const anteil = (jdn: number): number => Math.min(1, Math.max(0, (jdn - achse.von) / laenge))
+  // Länge 0 (von = bis) kommt aus `lebensachse` nie, aber der Typ erlaubt sie: dann Anteil 0 statt NaN.
+  const anteil = (jdn: number): number => (laenge > 0 ? Math.min(1, Math.max(0, (jdn - achse.von) / laenge)) : 0)
   const offenAnfang = intervall.modifikator === 'vor'
   const offenEnde = intervall.modifikator === 'nach'
   const anfang = offenAnfang ? 0 : anteil(intervall.sortVon)

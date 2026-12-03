@@ -65,6 +65,9 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
   const partnerschaftLoeschen = usePartnerschaftLoeschen()
   const [trennen, setTrennen] = useState<TrennenAnfrage | null>(null)
   const [trennenFehler, setTrennenFehler] = useState<AppFehler | null>(null)
+  // Optimistischer Typ (12d): gilt nur, solange `daten.beziehungen` dieselbe Abfrageantwort ist wie beim
+  // Wechsel; jede neue Antwort (Echo, Undo, fremde Änderung) gewinnt, ein Fehler verwirft ihn sofort.
+  const [optimistisch, setOptimistisch] = useState<{ readonly kanteId: string; readonly typ: BeziehungKante['typ']; readonly basis: unknown } | null>(null)
   const elternTitelId = useId()
   const partnerschaftenTitelId = useId()
   const geschwisterTitelId = useId()
@@ -79,14 +82,30 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
     personennameText({ anzeigename: person.anzeigename, ist_platzhalter: person.istPlatzhalter }, tAllgemein)
   const eigenerName = personennameText(kopf, tAllgemein)
 
+  // Zwei Kanten zur selben Person (z. B. biologisch UND adoptiv) ergäben zweimal denselben Namen für
+  // Bedienhilfen: dann tragen Auswahl und „Trennen" Platz bzw. Typ im zugänglichen Namen (12h). Eindeutige
+  // Personen behalten den schlichten Namen.
+  const kantenJePerson = new Map<string, Set<string>>()
+  for (const kante of [
+    ...ansicht.eltern.flatMap((zeile) => (zeile.art === 'besetzt' ? [zeile.kante] : [])),
+    ...ansicht.partnerschaften.flatMap((karte) => karte.kinder),
+    ...ansicht.kinderOhne,
+  ]) {
+    kantenJePerson.set(kante.personId, (kantenJePerson.get(kante.personId) ?? new Set<string>()).add(kante.kanteId))
+  }
+  const gegenueberJeKarte = ansicht.partnerschaften.map((karte) => (karte.partner.length === 0 ? t('reiter_beziehungen_partner_nicht_erfasst') : karte.partner.map(name).join(', ')))
+
+  // Der Fehler eines Typwechsels steht an der Zeile, deren Befehl scheiterte (12e, Muster des Trennen-Fehlers).
   const aendernFehler = elternschaftAendern.error ?? null
-  const fehler = aendernFehler === null ? null : t('reiter_beziehungen_fehler', { titel: tFehler(`${aendernFehler.code}.titel`), was_tun: tFehler(`${aendernFehler.code}.was_tun`) })
+  const aendernFehlerKanteId = elternschaftAendern.variables?.id ?? null
+  const aendernFehlertext = aendernFehler === null ? null : t('reiter_beziehungen_fehler', { titel: tFehler(`${aendernFehler.code}.titel`), was_tun: tFehler(`${aendernFehler.code}.was_tun`) })
   const trennenFehlertext = trennenFehler === null ? null : t('reiter_beziehungen_fehler', { titel: tFehler(`${trennenFehler.code}.titel`), was_tun: tFehler(`${trennenFehler.code}.was_tun`) })
 
   function typWechseln(kante: BeziehungKante, typ: BeziehungKante['typ']): void {
     // `elternschaft.aendern` ersetzt die ganze Zeile: die Notiz geht mit, sonst ginge sie still verloren.
     // Bewusst OHNE `feld`: jeder Wechsel ist ein eigener Undo-Schritt, nie mit einem vorigen zusammengefasst.
-    elternschaftAendern.mutate({ id: kante.kanteId, typ, ...(kante.notiz === null ? {} : { notiz: kante.notiz }) })
+    setOptimistisch({ kanteId: kante.kanteId, typ, basis: daten.beziehungen })
+    elternschaftAendern.mutate({ id: kante.kanteId, typ, ...(kante.notiz === null ? {} : { notiz: kante.notiz }) }, { onError: () => setOptimistisch(null) })
   }
 
   function schliessen(): void {
@@ -105,6 +124,11 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
 
   function kantenZeile(kante: BeziehungKante, platz: string | null) {
     const anzeige = name(kante)
+    const typText = t(kantentypSchluessel(kante.typ))
+    const ariaName =
+      (kantenJePerson.get(kante.personId)?.size ?? 0) > 1
+        ? t('reiter_beziehungen_name_mit_zusatz', { name: anzeige, zusatz: platz === null ? typText : t('reiter_beziehungen_zusatz_platz_typ', { platz, typ: typText }) })
+        : anzeige
     return (
       <li key={kante.kanteId} className={`wz-reiter-beziehungen__zeile${kante.istPlatzhalter ? ' wz-reiter-beziehungen__zeile--platzhalter' : ''}`}>
         {platz === null ? null : (
@@ -115,20 +139,25 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
         <span className={`wz-reiter-beziehungen__name${personennameIstErsatz({ anzeigename: kante.anzeigename, ist_platzhalter: kante.istPlatzhalter }) ? ' wz-reiter-beziehungen__name--ersatz' : ''}`}>{anzeige}</span>
         <span className="wz-reiter-beziehungen__aktionen">
           <Auswahlfeld
-            wert={kante.typ}
+            wert={optimistisch !== null && optimistisch.kanteId === kante.kanteId && optimistisch.basis === daten.beziehungen ? optimistisch.typ : kante.typ}
             optionen={typOptionen}
-            ariaLabel={t('reiter_beziehungen_typ_aria', { name: anzeige })}
+            ariaLabel={t('reiter_beziehungen_typ_aria', { name: ariaName })}
             gesperrt={elternschaftAendern.isPending}
             aufAenderung={(typ) => typWechseln(kante, typ)}
           />
           <Schaltflaeche
             variante="unauffaellig"
-            ariaLabel={t('reiter_beziehungen_trennen_aria', { name: anzeige })}
+            ariaLabel={t('reiter_beziehungen_trennen_aria', { name: ariaName })}
             aufKlick={() => setTrennen({ art: 'elternschaft', id: kante.kanteId, gegenueber: anzeige })}
           >
             {t('reiter_beziehungen_trennen')}
           </Schaltflaeche>
         </span>
+        {aendernFehlertext === null || aendernFehlerKanteId !== kante.kanteId ? null : (
+          <p className="wz-reiter-beziehungen__fehler" role="alert">
+            {aendernFehlertext}
+          </p>
+        )}
       </li>
     )
   }
@@ -145,12 +174,6 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
           {t('reiter_beziehungen_hinzufuegen')}
         </Schaltflaeche>
       </div>
-
-      {fehler === null ? null : (
-        <p className="wz-reiter-beziehungen__fehler" role="alert">
-          {fehler}
-        </p>
-      )}
 
       <section id={editorFeldId(idPraefix, 'eltern')} tabIndex={-1} className="wz-reiter-beziehungen__abschnitt" aria-labelledby={elternTitelId}>
         <Text rolle="beschriftung" als="h2" id={elternTitelId}>
@@ -193,6 +216,10 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
             {ansicht.partnerschaften.map((karte) => {
               const partnerNamen = karte.partner.map(name)
               const gegenueber = partnerNamen.length === 0 ? t('reiter_beziehungen_partner_nicht_erfasst') : partnerNamen.join(', ')
+              const karteAriaName =
+                gegenueberJeKarte.filter((kandidat) => kandidat === gegenueber).length > 1
+                  ? t('reiter_beziehungen_name_mit_zusatz', { name: gegenueber, zusatz: t(kantentypSchluessel(karte.typ)) })
+                  : gegenueber
               const kinderAnzahl = new Set(karte.kinder.map((kind) => kind.personId)).size
               return (
                 <li key={karte.id} className="wz-reiter-beziehungen__karte">
@@ -202,7 +229,7 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
                     <span className="wz-reiter-beziehungen__aktionen">
                       <Schaltflaeche
                         variante="unauffaellig"
-                        ariaLabel={t('reiter_beziehungen_trennen_aria', { name: gegenueber })}
+                        ariaLabel={t('reiter_beziehungen_trennen_aria', { name: karteAriaName })}
                         aufKlick={() => setTrennen({ art: 'partnerschaft', id: karte.id, gegenueber: partnerNamen.length === 0 ? null : gegenueber })}
                       >
                         {t('reiter_beziehungen_trennen')}
@@ -231,7 +258,7 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
             <ul className="wz-reiter-beziehungen__liste">{ansicht.kinderOhne.map((kind) => kantenZeile(kind, null))}</ul>
             {ansicht.kinderOhneHinweise.map((hinweis) => (
               <p key={hinweis.personId} className="wz-reiter-beziehungen__hinweis">
-                {t('reiter_beziehungen_kind_ohne_hinweis', { name: hinweis.anzeigename === '' ? tAllgemein('person_ohne_namen') : hinweis.anzeigename })}
+                {t('reiter_beziehungen_kind_ohne_hinweis', { name: personennameText({ anzeigename: hinweis.anzeigename }, tAllgemein) })}
               </p>
             ))}
           </div>
@@ -275,7 +302,8 @@ export function ReiterBeziehungen({ kopf, daten, idPraefix }: ReiterBeziehungenP
           offen
           breite="schmal"
           beiSchliessen={schliessen}
-          fokusNachSchliessen={() => document.getElementById(editorFeldId(idPraefix, 'eltern'))}
+          // Hängt der Auslöser nach dem Trennen nicht mehr im Dokument, auf den Abschnitt der getrennten Verbindung.
+          fokusNachSchliessen={() => document.getElementById(editorFeldId(idPraefix, trennen.art === 'partnerschaft' ? 'kinder' : 'eltern'))}
           fussaktionen={
             <>
               <Schaltflaeche variante="sekundaer" aufKlick={schliessen}>

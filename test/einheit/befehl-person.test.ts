@@ -174,6 +174,42 @@ describe('person.loeschen (AP-0.9)', () => {
   })
 })
 
+describe('person.loeschen — Vorabprüfung statt rohem Fremdschlüsselfehler (U-130-14-sammel)', () => {
+  function fehlerCodeVon(fn: () => unknown): unknown {
+    try {
+      fn()
+    } catch (fehler) {
+      return fehler instanceof WurzelFehler ? fehler.code : fehler
+    }
+    return undefined
+  }
+
+  it('Person mit Kante: KONFLIKT_PERSON_HAT_BEZIEHUNGEN, nichts geschrieben', () => {
+    const db = neueTestDatenbank()
+    try {
+      const a = fuehreAus(db, 'person.anlegen', { privat: 0, ist_platzhalter: 0 }).id
+      const b = fuehreAus(db, 'person.anlegen', { privat: 0, ist_platzhalter: 0 }).id
+      fuehreAus(db, 'elternschaft.anlegen', { elternteilId: a, kindId: b, typ: 'biologisch', konfidenz: 3 })
+      expect(fehlerCodeVon(() => fuehreAus(db, 'person.loeschen', { id: a }))).toBe('KONFLIKT_PERSON_HAT_BEZIEHUNGEN')
+      expect(personLesen(db, a)).toBeDefined()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('Person nur mit eigener Beteiligung, ohne Kante: KONFLIKT_PERSON_HAT_ANGABEN, nichts geschrieben', () => {
+    const db = neueTestDatenbank()
+    try {
+      const a = fuehreAus(db, 'person.anlegen', { privat: 0, ist_platzhalter: 0 }).id
+      fuehreAus(db, 'ereignis.anlegen', { typ: 'geburt', beteiligungen: [{ personId: a, rolle: 'hauptperson' }], konfidenz: 3 })
+      expect(fehlerCodeVon(() => fuehreAus(db, 'person.loeschen', { id: a }))).toBe('KONFLIKT_PERSON_HAT_ANGABEN')
+      expect(personLesen(db, a)).toBeDefined()
+    } finally {
+      db.close()
+    }
+  })
+})
+
 describe('person.feldSetzen — kein Journaleintrag ohne echte Änderung (AP-0.22)', () => {
   // `gesperrt_bis` statt `notiz` (wie in der Aufgabenbeschreibung für den Redo-Test empfohlen):
   // `notiz` trägt einen Koaleszenz-Schlüssel (`src/main/befehle/registrierung.ts`, AP-0.15) und

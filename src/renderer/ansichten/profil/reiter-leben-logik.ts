@@ -152,16 +152,8 @@ export function lebenAnsicht(eingabe: LebenEingabe): LebenAnsicht {
     for (const aussage of feld.aussagen) roh.push(aussageStation(feld, aussage))
   }
   const geordnet = stationenOrdnen(roh)
-  const kernAchse = lebensachse({ geburt: lebensIntervall('geburtsdatum', eingabe), tod: lebensIntervall('todesdatum', eingabe), stationen: geordnet.map((s) => s.intervall) })
-  // Eine Achse ohne beide echten Ränder, die nur eine Station (bzw. ein einziges Jahr) umspannt, ist diese Station
-  // selbst („1974 – 1974“, volle Breite — z. B. nur der Tod als Station) und sagt nichts über ein Leben: dann keine
-  // Achse, nur der Hinweis (§33 V-130-13-achse).
-  const randAusStationen = kernAchse !== null && (kernAchse.grenzeVon === 'stationen' || kernAchse.grenzeBis === 'stationen')
-  const entartet =
-    kernAchse !== null &&
-    randAusStationen &&
-    ((kernAchse.grenzeVon === 'stationen' && kernAchse.grenzeBis === 'stationen' && geordnet.filter((s) => s.intervall !== null).length < 2) || jahrVon(kernAchse.von) === jahrVon(kernAchse.bis))
-  const achse = entartet ? null : kernAchse
+  // Ob es eine Achse gibt (auch die Regel „eine Station / ein einziges Jahr → keine Achse"), entscheidet der Kern.
+  const achse = lebensachse({ geburt: lebensIntervall('geburtsdatum', eingabe), tod: lebensIntervall('todesdatum', eingabe), stationen: geordnet.map((s) => s.intervall) })
   const stationen: LebenStation[] = geordnet.map((s) => {
     const spur = achse === null || s.intervall === null ? null : zeitspur(s.intervall, achse)
     const lage = achse === null || spur === null ? null : spur.beginntVorAchse && achse.grenzeVon === 'geburt' ? 'vor_geburt' : spur.endetNachAchse && achse.grenzeBis === 'tod' ? 'nach_tod' : null
@@ -179,4 +171,50 @@ export function lebenAnsicht(eingabe: LebenEingabe): LebenAnsicht {
 export function angabenZielStationId(stationen: readonly LebenStation[]): string | null {
   const aussagen = stationen.filter((s) => s.angabe !== null)
   return (aussagen.find((s) => s.angabe?.feld.hat_widerspruch === true) ?? aussagen[0])?.id ?? null
+}
+
+/** Längste Textlänge (Zeichen) eines Stationsnamens für Bedienhilfen (aria-label); längerer Text wird gekürzt (§33 U-130-13-sammel-2 (k)). */
+export const ARIA_TEXT_MAX_LAENGE = 60
+
+/** Kürzt `text` auf höchstens `ARIA_TEXT_MAX_LAENGE` Zeichen und hängt „…" an; kurzer Text bleibt unverändert. */
+export function ariaTextKuerzen(text: string): string {
+  const zeichen = Array.from(text)
+  return zeichen.length <= ARIA_TEXT_MAX_LAENGE ? text : `${zeichen.slice(0, ARIA_TEXT_MAX_LAENGE - 1).join('').trimEnd()}…`
+}
+
+export interface StationNamenBasis {
+  /** Name aus Art und Zeitraum. */
+  readonly basis: string
+  readonly titel: string
+  readonly ort: string | null
+}
+
+/**
+ * Zugängliche Namen der Stationen: der schlichte Name, solange er eindeutig ist; gleichlautende Namen (gleichartige
+ * Stationen im selben Zeitraum) erhalten stufenweise Titel, dann Ort und zuletzt eine Laufnummer, bis sie sich
+ * unterscheiden (§33 U-130-13-sammel (i)). `mitZusatz` setzt den Zusatz an den Namen (Übersetzung beim Aufrufer).
+ */
+export function eindeutigeStationsNamen(eintraege: readonly StationNamenBasis[], mitZusatz: (name: string, zusatz: string) => string): readonly string[] {
+  const namen = eintraege.map((eintrag) => eintrag.basis)
+  const gleichlautend = (index: number): number[] => namen.flatMap((name, andere) => (name === namen[index] ? [andere] : []))
+  const stufe = (zusatzVon: (eintrag: StationNamenBasis, index: number) => string | null): void => {
+    const mehrfach = namen.map((_, index) => gleichlautend(index).length > 1)
+    for (const [index, eintrag] of eintraege.entries()) {
+      if (!mehrfach[index]) continue
+      const zusatz = zusatzVon(eintrag, index)
+      if (zusatz !== null && zusatz !== '') namen[index] = mitZusatz(namen[index] ?? '', zusatz)
+    }
+  }
+  stufe((eintrag) => (eintrag.titel === '' ? null : ariaTextKuerzen(eintrag.titel)))
+  stufe((eintrag) => eintrag.ort)
+  // Rest: gleichlautende Namen laufend nummerieren (in Anzeigereihenfolge).
+  const gesehen = new Map<string, number>()
+  const verbleibend = namen.map((_, index) => gleichlautend(index).length > 1)
+  for (const [index, name] of [...namen].entries()) {
+    if (!verbleibend[index]) continue
+    const nummer = (gesehen.get(name) ?? 0) + 1
+    gesehen.set(name, nummer)
+    namen[index] = mitZusatz(name, String(nummer))
+  }
+  return namen
 }

@@ -618,26 +618,36 @@ function vergleicheSortVonNullsLetzten(a: number | null, b: number | null): numb
   return a - b
 }
 
-/** Konfidenz der Existenz-Aussage je Ereignis (PR 13b) — eine IN-Abfrage, je Ereignis die Aussage mit
- * kleinster `id` (dieselbe Regel wie `ereignisExistenzLaden`). */
-function existenzKonfidenzLaden(db: Database.Database, ereignisIds: readonly string[]): ReadonlyMap<string, number | null> {
-  const karte = new Map<string, number | null>()
+interface ExistenzAussage {
+  readonly aussage_id: string
+  readonly konfidenz: number | null
+}
+
+/** Die Existenz-Aussage je Ereignis — die EINE Auswahlregel: je Ereignis die Existenz-Aussage mit kleinster `id`
+ * (§33 U-130-13-sammel-2 (c)). Eine IN-Abfrage; Ereignisse ohne Existenz-Aussage fehlen in der Karte. */
+function existenzAussageJeEreignisLaden(db: Database.Database, ereignisIds: readonly string[]): ReadonlyMap<string, ExistenzAussage> {
+  const karte = new Map<string, ExistenzAussage>()
   if (ereignisIds.length === 0) return karte
   const { platzhalter, parameter } = inKlausel(ereignisIds)
   const zeilen = db
     .prepare<
       Record<string, string>,
-      { readonly ereignis_id: string; readonly konfidenz: number | null }
-    >(`SELECT a.subjekt_id AS ereignis_id, a.konfidenz AS konfidenz
+      { readonly ereignis_id: string; readonly aussage_id: string; readonly konfidenz: number | null }
+    >(`SELECT a.subjekt_id AS ereignis_id, a.id AS aussage_id, a.konfidenz AS konfidenz
        FROM aussage a
        WHERE a.subjekt_typ = 'ereignis' AND a.subjekt_id IN (${platzhalter}) AND a.praedikat = 'existenz'
        ORDER BY a.subjekt_id, a.id`,
     )
     .all(parameter)
   for (const zeile of zeilen) {
-    if (!karte.has(zeile.ereignis_id)) karte.set(zeile.ereignis_id, zeile.konfidenz)
+    if (!karte.has(zeile.ereignis_id)) karte.set(zeile.ereignis_id, { aussage_id: zeile.aussage_id, konfidenz: zeile.konfidenz })
   }
   return karte
+}
+
+/** Konfidenz der Existenz-Aussage je Ereignis (PR 13b); Auswahlregel in `existenzAussageJeEreignisLaden`. */
+function existenzKonfidenzLaden(db: Database.Database, ereignisIds: readonly string[]): ReadonlyMap<string, number | null> {
+  return new Map([...existenzAussageJeEreignisLaden(db, ereignisIds)].map(([ereignisId, aussage]) => [ereignisId, aussage.konfidenz]))
 }
 
 /** Die rohe Datumsgruppe eines Ereignisses; `null`, wenn keine Spalte gesetzt ist. */
@@ -809,11 +819,6 @@ function lebensdatenBauen(
   })
 }
 
-interface ExistenzZeile {
-  readonly ereignis_id: string
-  readonly aussage_id: string
-}
-
 /** Existenz-Aussagen der Herkunfts-Ereignisse (AP-1.30 PR 9d-2, docs/80 §33 V-130-9d2): nur für
  * Ereignisse, die in `lebensdaten` als Herkunft stehen — ohne solches Ereignis KEINE Anweisung. Sonst
  * eine Anweisung über `idx_aussage_subjekt_praedikat` (0008) plus die Belege über
@@ -822,21 +827,7 @@ interface ExistenzZeile {
 function ereignisExistenzLaden(db: Database.Database, lebensdaten: readonly PersonDetailLebensdatum[]): readonly PersonDetailEreignisExistenz[] {
   const ereignisIds = [...new Set(lebensdaten.flatMap((eintrag) => (eintrag.herkunft === 'ereignis' && eintrag.ereignis_id !== null ? [eintrag.ereignis_id] : [])))]
   if (ereignisIds.length === 0) return []
-  const { platzhalter, parameter } = inKlausel(ereignisIds)
-  const zeilen = db
-    .prepare<
-      Record<string, string>,
-      ExistenzZeile
-    >(`SELECT a.subjekt_id AS ereignis_id, a.id AS aussage_id
-       FROM aussage a
-       WHERE a.subjekt_typ = 'ereignis' AND a.subjekt_id IN (${platzhalter}) AND a.praedikat = 'existenz'
-       ORDER BY a.subjekt_id, a.id`,
-    )
-    .all(parameter)
-  const erste = new Map<string, string>()
-  for (const zeile of zeilen) {
-    if (!erste.has(zeile.ereignis_id)) erste.set(zeile.ereignis_id, zeile.aussage_id)
-  }
+  const erste = new Map([...existenzAussageJeEreignisLaden(db, ereignisIds)].map(([ereignisId, aussage]) => [ereignisId, aussage.aussage_id]))
   const belegeKarte = belegeJeAussageLaden(db, [...erste.values()])
   return [...erste.entries()].map(([ereignisId, aussageId]) => ({ ereignis_id: ereignisId, aussage_id: aussageId, belege: belegeKarte.get(aussageId) ?? [] }))
 }
@@ -873,7 +864,8 @@ function elternLaden(db: Database.Database, personId: string): readonly ElternZe
               p.geschlecht AS geschlecht, el.id AS kante_id, el.notiz AS kante_notiz
        FROM elternschaft el
        JOIN person p ON p.id = el.elternteil_id
-       WHERE el.kind_id = @personId`,
+       WHERE el.kind_id = @personId
+       ORDER BY el.id`,
     )
     .all({ personId })
 }
@@ -887,7 +879,9 @@ function kinderLaden(db: Database.Database, personId: string): readonly ElternKi
               p.geschlecht AS geschlecht, el.id AS kante_id, el.notiz AS kante_notiz
        FROM elternschaft el
        JOIN person p ON p.id = el.kind_id
-       WHERE el.elternteil_id = @personId`,
+       LEFT JOIN person_flach pf ON pf.person_id = el.kind_id
+       WHERE el.elternteil_id = @personId
+       ORDER BY pf.geburt_sort_von IS NULL, pf.geburt_sort_von, el.id`,
     )
     .all({ personId })
 }
@@ -903,7 +897,8 @@ function partnerLaden(db: Database.Database, personId: string): readonly ElternK
        JOIN partnerschaft_person pp2 ON pp2.partnerschaft_id = pp1.partnerschaft_id AND pp2.person_id <> pp1.person_id
        JOIN partnerschaft part ON part.id = pp1.partnerschaft_id
        JOIN person p ON p.id = pp2.person_id
-       WHERE pp1.person_id = @personId`,
+       WHERE pp1.person_id = @personId
+       ORDER BY part.reihenfolge IS NULL, part.reihenfolge, part.beginn_sort_von IS NULL, part.beginn_sort_von, part.id`,
     )
     .all({ personId })
 }

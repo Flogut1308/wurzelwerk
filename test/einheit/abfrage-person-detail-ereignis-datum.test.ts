@@ -177,4 +177,54 @@ describe('person.detail — Ereignis: Datumsgruppe und Sicherheit (PR 13b)', () 
       expect(personDetail(db, { personId: p }).ereignisse.map((e) => e.ereignis_id)).toEqual([frueh, spaet, ohne])
     })
   })
+
+  it('2a: Ereignis nur mit Originaltext (ohne Datumsgruppe) → datum trägt nur den Originaltext, datum_sort_von null', () => {
+    mitDb((db) => {
+      const p = person(db)
+      const id = ereignis(db, p, 'umzug')
+      journalAus(db, 'test-fixture: Ereignis mit Originaltext ohne Datumsgruppe (Altbestand)')
+      try {
+        db.prepare<{ readonly id: string }>(`UPDATE ereignis SET datum_originaltext = 'um die Erntezeit' WHERE id = @id`).run({ id })
+      } finally {
+        journalAn(db)
+      }
+      const roh = spalten(db, id)
+      expect(roh?.datum_wert1).toBeNull()
+      expect(roh?.datum_originaltext).toBe('um die Erntezeit')
+      const eintrag = personDetail(db, { personId: p }).ereignisse.find((e) => e.ereignis_id === id)
+      expect(eintrag?.datum).toEqual({
+        kalender: null,
+        modifikator: null,
+        praezision: null,
+        wert1: null,
+        wert2: null,
+        originaltext: 'um die Erntezeit',
+        sort_von: null,
+        sort_bis: null,
+        zweitkalender: null,
+        zweitwert: null,
+        doppeljahr: null,
+      })
+      expect(eintrag?.datum_wert1).toBeNull()
+      expect(eintrag?.datum_sort_von).toBeNull()
+    })
+  })
+
+  it('2b: Doppeldatierung (1700/01) erscheint roh im Lesevertrag: doppeljahr, Zweitkalender, Zweitwert', () => {
+    mitDb((db) => {
+      const p = person(db)
+      const id = fuehreAus(db, 'ereignis.anlegen', {
+        typ: 'umzug',
+        datum: { modifikator: 'exakt', praezision: 'jahr', wert1: '1700', original_text: '1700/01', doppeljahr: '1700/01', zweitkalender: 'gregorian', zweitwert: '1701' },
+        beteiligungen: [{ personId: p, rolle: 'hauptperson' }],
+        konfidenz: 3,
+      }).id
+      const roh = spalten(db, id)
+      expect(roh?.datum_doppeljahr).toBe('1700/01')
+      const eintrag = personDetail(db, { personId: p }).ereignisse.find((e) => e.ereignis_id === id)
+      expect(eintrag?.datum).toMatchObject({ wert1: '1700', originaltext: '1700/01', doppeljahr: '1700/01', zweitkalender: 'gregorian', zweitwert: '1701' })
+      expect(eintrag?.datum?.sort_von).toBe(roh?.datum_sort_von)
+      expect(eintrag?.datum?.sort_bis).toBe(roh?.datum_sort_bis)
+    })
+  })
 })

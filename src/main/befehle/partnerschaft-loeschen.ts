@@ -14,5 +14,6 @@ export function partnerschaftLoeschen(tx: Tx, ein: PartnerschaftLoeschenEin): nu
   }
   beziehungRepo.partnerschaftLoeschen(tx, ein.id)
   aussageRepo.loeschenNachSubjekt(tx, 'partnerschaft', ein.id)
+  aussageRepo.anhaengeLoeschen(tx, 'partnerschaft', ein.id)
   return null
 }
